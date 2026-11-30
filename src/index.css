@@ -9,21 +9,32 @@
     margin: 0;
     padding: 0;
     overflow: hidden;
-    background-color: #090714;
+    background-color: #0b0e14;
     color: #f8fafc;
     touch-action: none;
     overscroll-behavior: none;
     -webkit-user-select: none;
     user-select: none;
     -webkit-tap-highlight-color: transparent;
-    font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+    font-family: 'Inter', 'Roboto', 'Segoe UI', system-ui, -apple-system, sans-serif;
   }
 }
 
 @keyframes pop-in {
   0% {
     opacity: 0;
-    transform: translateY(10px) scale(0.92);
+    transform: translateY(8px) scale(0.95);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes phone-up {
+  0% {
+    opacity: 0;
+    transform: translateY(48px) scale(0.96);
   }
   100% {
     opacity: 1;
@@ -38,14 +49,14 @@
   }
   100% {
     opacity: 0;
-    transform: translate(-50%, -44px) scale(1.1);
+    transform: translate(-50%, -40px) scale(1.08);
   }
 }
 
 @keyframes hit-flash {
   0% {
     opacity: 0.95;
-    transform: translate(-50%, -50%) scale(1.25);
+    transform: translate(-50%, -50%) scale(1.2);
   }
   100% {
     opacity: 0;
@@ -53,14 +64,56 @@
   }
 }
 
+@keyframes siren-pulse {
+  0%, 49% {
+    color: #ef4444;
+    filter: drop-shadow(0 0 8px rgba(239, 68, 68, 0.85));
+  }
+  50%, 100% {
+    color: #3b82f6;
+    filter: drop-shadow(0 0 8px rgba(59, 130, 246, 0.85));
+  }
+}
+
 .animate-pop-in {
-  animation: pop-in 0.22s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: pop-in 0.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-phone-up {
+  animation: phone-up 0.24s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .animate-float-up {
-  animation: float-up 0.95s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: float-up 0.9s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .animate-hit-flash {
-  animation: hit-flash 0.16s ease-out forwards;
+  animation: hit-flash 0.15s ease-out forwards;
+}
+
+.animate-siren {
+  animation: siren-pulse 0.55s infinite;
+}
+
+/* LAC Signature Dark Translucent Circular Button */
+.lac-circle-btn {
+  background: rgba(18, 21, 26, 0.58);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  border: 1.5px solid rgba(255, 255, 255, 0.18);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+  transition: transform 0.08s ease, background-color 0.12s ease, border-color 0.12s ease;
+}
+
+.lac-circle-btn:active {
+  transform: scale(0.92);
+  background: rgba(38, 44, 54, 0.78);
+  border-color: rgba(255, 255, 255, 0.45);
+}
+
+.lac-panel {
+  background: rgba(15, 18, 24, 0.72);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
 }

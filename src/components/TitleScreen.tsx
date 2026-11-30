@@ -1,137 +1,167 @@
 import React from 'react';
-import { Volume2, VolumeX, Play, Trophy, Gamepad2 } from 'lucide-react';
+import {
+  Play,
+  Volume2,
+  VolumeX,
+  Sun,
+  Sunset,
+  Moon,
+  Siren,
+  Box,
+  Compass,
+} from 'lucide-react';
+import { StartPreset, TimeOfDay } from '../game/types';
 
 interface TitleScreenProps {
   highScore: number;
   muted: boolean;
-  onStart: () => void;
+  timeOfDay: TimeOfDay;
+  onSelectTimeOfDay: (tod: TimeOfDay) => void;
+  onStart: (preset: StartPreset) => void;
   onToggleMute: () => void;
 }
 
 export const TitleScreen: React.FC<TitleScreenProps> = ({
   highScore,
   muted,
+  timeOfDay,
+  onSelectTimeOfDay,
   onStart,
   onToggleMute,
 }) => {
   return (
-    <div className="absolute inset-0 z-20 flex flex-col justify-between p-5 sm:p-8 pointer-events-none">
+    <div className="absolute inset-0 z-20 flex flex-col justify-between p-4 sm:p-7 pointer-events-none bg-gradient-to-r from-black/72 via-black/35 to-transparent">
       {/* Top Bar */}
-      <div className="flex items-center justify-between pointer-events-auto">
-        <div className="flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-[#090714]/85 border border-[#00f5d4]/30">
-          <Trophy className="w-4 h-4 text-[#fbbf24]" strokeWidth={2} />
-          <span className="text-xs font-semibold tracking-wider uppercase text-[#94a3b8]">
-            Best Haul
-          </span>
-          <span className="text-sm font-black tabular-nums text-[#fbbf24]">
-            ${highScore.toLocaleString()}
-          </span>
+      <div className="flex items-center justify-between gap-3 pointer-events-auto">
+        {/* Time-of-Day Live Skyline Switcher */}
+        <div className="flex items-center gap-1 p-1 rounded-xl lac-panel">
+          {(
+            [
+              { id: 'day', label: 'LA Day', icon: Sun },
+              { id: 'sunset', label: 'Sunset', icon: Sunset },
+              { id: 'night', label: 'Night', icon: Moon },
+            ] as Array<{ id: TimeOfDay; label: string; icon: typeof Sun }>
+          ).map((t) => {
+            const Icon = t.icon;
+            const active = timeOfDay === t.id;
+            return (
+              <button
+                key={t.id}
+                onClick={() => onSelectTimeOfDay(t.id)}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                  active
+                    ? 'bg-white text-slate-950'
+                    : 'text-white/75 hover:text-white hover:bg-white/10'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5" />
+                {t.label}
+              </button>
+            );
+          })}
         </div>
 
-        <button
-          onClick={onToggleMute}
-          aria-label={muted ? 'Unmute audio' : 'Mute audio'}
-          className="p-2.5 rounded-xl bg-[#090714]/85 border border-white/15 text-[#f8fafc] hover:border-[#00f5d4] transition-colors cursor-pointer"
-        >
-          {muted ? <VolumeX className="w-5 h-5 text-[#ff2a85]" /> : <Volume2 className="w-5 h-5 text-[#00f5d4]" />}
-        </button>
-      </div>
-
-      {/* Center-Left Bespoke SVG Lockup leaving 3D LA skyline open */}
-      <div className="my-auto max-w-xl animate-pop-in pointer-events-auto">
-        <div className="inline-flex items-center gap-2 px-3 py-1 mb-3 rounded-lg bg-[#ff2a85]/20 border border-[#ff2a85]/50 text-[#ff2a85] text-[11px] font-extrabold tracking-[0.2em] uppercase">
-          <Gamepad2 className="w-3.5 h-3.5" />
-          Open-World 3D Crime Sandbox
-        </div>
-
-        {/* Bespoke Inline SVG Title Lockup */}
-        <svg
-          viewBox="0 0 540 132"
-          className="w-full max-w-[460px] h-auto mb-3 drop-shadow-[0_8px_24px_rgba(255,42,133,0.35)]"
-          role="img"
-          aria-label="Neon Syndicate LA"
-        >
-          <defs>
-            <linearGradient id="neonTitleGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-              <stop offset="0%" stopColor="#00f5d4" />
-              <stop offset="52%" stopColor="#f8fafc" />
-              <stop offset="100%" stopColor="#ff2a85" />
-            </linearGradient>
-            <linearGradient id="laBadgeGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stopColor="#ff2a85" />
-              <stop offset="100%" stopColor="#fbbf24" />
-            </linearGradient>
-          </defs>
-          <path
-            d="M8 14 L388 14 L372 70 L8 70 Z"
-            fill="#090714"
-            fillOpacity="0.88"
-            stroke="#00f5d4"
-            strokeWidth="2.5"
-          />
-          <text
-            x="24"
-            y="54"
-            fill="url(#neonTitleGrad)"
-            fontFamily="system-ui, -apple-system, sans-serif"
-            fontWeight="900"
-            fontSize="40"
-            letterSpacing="2"
-          >
-            NEON SYNDICATE
-          </text>
-          <path
-            d="M394 14 L526 14 L510 70 L378 70 Z"
-            fill="url(#laBadgeGrad)"
-          />
-          <text
-            x="452"
-            y="55"
-            textAnchor="middle"
-            fill="#090714"
-            fontFamily="system-ui, -apple-system, sans-serif"
-            fontWeight="900"
-            fontSize="38"
-            letterSpacing="2"
-          >
-            L.A.
-          </text>
-          <rect x="8" y="82" width="160" height="4" rx="2" fill="#00f5d4" />
-          <rect x="176" y="82" width="76" height="4" rx="2" fill="#ff2a85" />
-          <text
-            x="10"
-            y="108"
-            fill="#cbd5e1"
-            fontFamily="system-ui, -apple-system, sans-serif"
-            fontWeight="700"
-            fontSize="16"
-            letterSpacing="4.5"
-          >
-            SUNSET GRID // ANIME OVERDRIVE
-          </text>
-        </svg>
-
-        <div className="flex flex-wrap items-center gap-3 mt-4">
+        <div className="flex items-center gap-2">
+          <div className="px-3.5 py-2 rounded-xl lac-panel text-xs font-bold text-white/85">
+            CASH RECORD:{' '}
+            <span className="text-emerald-400 font-black tabular-nums">
+              ${highScore.toLocaleString()}
+            </span>
+          </div>
           <button
-            onClick={onStart}
-            className="group inline-flex items-center gap-3 px-7 py-4 rounded-2xl bg-gradient-to-r from-[#00f5d4] via-[#06b6d4] to-[#ff2a85] text-[#090714] font-black text-base tracking-wider uppercase shadow-[0_0_28px_rgba(0,245,212,0.45)] hover:scale-[1.03] active:scale-[0.98] transition-transform cursor-pointer"
+            onClick={onToggleMute}
+            aria-label={muted ? 'Unmute' : 'Mute'}
+            className="p-2.5 rounded-xl lac-panel text-white hover:bg-white/15 cursor-pointer"
           >
-            <Play className="w-5 h-5 fill-[#090714]" />
-            Hit The Streets
+            {muted ? <VolumeX className="w-5 h-5 text-red-400" /> : <Volume2 className="w-5 h-5" />}
           </button>
         </div>
       </div>
 
-      {/* Single Flat Control-Hint Line */}
-      <div className="pointer-events-auto flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-xl bg-[#090714]/88 border border-white/10 text-xs text-[#cbd5e1] font-medium">
+      {/* Center-Left Los Angeles Crimes Lockup & Mode Selector */}
+      <div className="my-auto max-w-xl pointer-events-auto animate-pop-in">
+        <div className="flex items-center gap-3.5 mb-3">
+          {/* Iconic US Bank Tower Golden Sunset App Badge (Matching Image 8!) */}
+          <div className="w-15 h-15 sm:w-17 sm:h-17 rounded-2xl overflow-hidden shadow-2xl border border-white/25 shrink-0">
+            <svg viewBox="0 0 80 80" className="w-full h-full">
+              <defs>
+                <linearGradient id="lacSunGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+                  <stop offset="0%" stopColor="#fde047" />
+                  <stop offset="55%" stopColor="#fb923c" />
+                  <stop offset="100%" stopColor="#ea580c" />
+                </linearGradient>
+              </defs>
+              <rect width="80" height="80" fill="url(#lacSunGrad)" />
+              <circle cx="24" cy="26" r="14" fill="#fef9c3" opacity="0.65" />
+              {/* US Bank Tower Stepped Crown Silhouette */}
+              <rect x="33" y="34" width="28" height="46" fill="#334155" />
+              <rect x="36" y="23" width="22" height="14" fill="#475569" />
+              <rect x="40" y="15" width="14" height="9" fill="#fef08a" />
+              {/* Windows */}
+              {[39, 46, 53, 60, 67].map((wy) => (
+                <rect key={wy} x="37" y={wy} width="20" height="3" fill="#cbd5e1" opacity="0.8" />
+              ))}
+            </svg>
+          </div>
+
+          <div>
+            <p className="text-[11px] font-extrabold tracking-[0.22em] uppercase text-amber-300">
+              25 km² Open-World Sandbox · v2.0
+            </p>
+            <h1 className="text-3xl sm:text-5xl font-black tracking-tight text-white leading-none drop-shadow-[0_4px_18px_rgba(0,0,0,0.85)]">
+              LOS ANGELES CRIMES
+            </h1>
+            <p className="text-xs sm:text-sm font-medium text-white/75 mt-1">
+              Walk-In Garage · Sculpted Cars · LAX Runway · Free Roam
+            </p>
+          </div>
+        </div>
+
+        {/* Primary Free Roam CTA + Preset Quick Modes */}
+        <div className="flex flex-wrap items-center gap-2.5 mt-5">
+          <button
+            onClick={() => onStart('freeroam')}
+            className="inline-flex items-center gap-2.5 px-7 py-3.5 rounded-2xl bg-white hover:bg-neutral-100 text-slate-950 font-black text-sm sm:text-base tracking-wider uppercase shadow-[0_12px_32px_rgba(0,0,0,0.55)] active:scale-98 transition-transform cursor-pointer"
+          >
+            <Play className="w-5 h-5 fill-slate-950" />
+            Play Free Roam
+          </button>
+
+          <button
+            onClick={() => onStart('stunt')}
+            className="inline-flex items-center gap-2 px-4 py-3.5 rounded-2xl lac-panel hover:bg-white/15 text-white font-extrabold text-xs uppercase tracking-wider cursor-pointer"
+          >
+            <Compass className="w-4 h-4 text-amber-300" />
+            LAX Runway &amp; Stunts
+          </button>
+
+          <button
+            onClick={() => onStart('pursuit')}
+            className="inline-flex items-center gap-2 px-4 py-3.5 rounded-2xl lac-panel hover:bg-red-500/20 border-red-400/40 text-white font-extrabold text-xs uppercase tracking-wider cursor-pointer"
+          >
+            <Siren className="w-4 h-4 text-red-400" />
+            LAPD Night Chase
+          </button>
+
+          <button
+            onClick={() => onStart('builder')}
+            className="inline-flex items-center gap-2 px-4 py-3.5 rounded-2xl lac-panel hover:bg-sky-500/20 border-sky-400/40 text-white font-extrabold text-xs uppercase tracking-wider cursor-pointer"
+          >
+            <Box className="w-4 h-4 text-sky-400" />
+            Map Builder
+          </button>
+        </div>
+      </div>
+
+      {/* Bottom Controls Hint Bar */}
+      <div className="pointer-events-auto flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-xl lac-panel text-xs text-white/80">
         <span>
-          <strong className="text-[#00f5d4]">WASD / Stick</strong> Move &amp; Drive ·{' '}
-          <strong className="text-[#00f5d4]">Mouse / Drag</strong> Aim ·{' '}
-          <strong className="text-[#ff2a85]">E / F</strong> Jack Car ·{' '}
-          <strong className="text-[#fbbf24]">Space</strong> Jump / Drift ·{' '}
-          <strong className="text-[#fbbf24]">Shift</strong> Sprint / Nitro
+          <strong className="text-white">WASD / Touch</strong> Move &amp; Drive ·{' '}
+          <strong className="text-white">E</strong> Enter Car/Bike ·{' '}
+          <strong className="text-amber-300">Right-Click / Scope</strong> Sniper ADS ·{' '}
+          <strong className="text-sky-300">B / Cube</strong> Map Editor ·{' '}
+          <strong className="text-emerald-300">Phone</strong> Spawn Cars &amp; Cheats
         </span>
-        <span className="text-[#94a3b8] hidden sm:inline">Press Enter or Tap to Play</span>
       </div>
     </div>
   );

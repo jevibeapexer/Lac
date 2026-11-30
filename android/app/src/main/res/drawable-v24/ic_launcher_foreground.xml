@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- US Bank Tower Downtown LA Silhouette -->
+    <path
+        android:fillColor="#1E293B"
+        android:pathData="M43,44h30v54h-30z" />
+    <path
+        android:fillColor="#334155"
+        android:pathData="M47,31h22v14h-22z" />
+    <path
+        android:fillColor="#FEF08A"
+        android:pathData="M51,23h14v8h-14z" />
+    <!-- Skyscraper Windows -->
+    <path
+        android:fillColor="#CBD5E1"
+        android:pathData="M47,49h22v3h-22zM47,56h22v3h-22zM47,63h22v3h-22zM47,70h22v3h-22zM47,77h22v3h-22z" />
+    <!-- Foreground Palm Silhouette -->
+    <path
+        android:fillColor="#0F172A"
+        android:pathData="M29,56h3v42h-3zM18,56c5,-5 12,-5 24,0c-6,2 -16,2 -24,0zM22,50c6,-4 12,-3 18,4c-6,0 -12,-1 -18,-4z" />
+</vector>

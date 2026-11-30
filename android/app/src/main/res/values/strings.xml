@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Los Angeles Crimes</string>
+    <string name="title_activity_main">Los Angeles Crimes</string>
+    <string name="package_name">com.lac.crimecity</string>
+    <string name="custom_url_scheme">com.lac.crimecity</string>
+</resources>

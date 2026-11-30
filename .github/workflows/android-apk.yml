@@ -1,0 +1,99 @@
+name: Build Android APK & Release
+
+on:
+  push:
+    branches:
+      - main
+      - 'arena/**'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    name: Build Signed Los Angeles Crimes v2.0.0 APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Setup Java JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+          cache: 'gradle'
+
+      - name: Accept Android SDK Licenses
+        run: |
+          if [ -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          fi
+
+      - name: Install Dependencies & Build Web Bundle
+        run: |
+          npm install
+          npm run build
+          npx cap sync android
+
+      - name: Generate Android Signing Keystore
+        run: |
+          keytool -genkeypair -v \
+            -keystore "$RUNNER_TEMP/lac-release.jks" \
+            -alias lac_key \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -storepass lac_release_2026 \
+            -keypass lac_release_2026 \
+            -dname "CN=Los Angeles Crimes, OU=GameStudio, O=LAC, L=Los Angeles, ST=CA, C=US"
+
+      - name: Build Signed Release APK with Gradle
+        working-directory: android
+        env:
+          KEYSTORE_PATH: ${{ runner.temp }}/lac-release.jks
+          KEYSTORE_PASSWORD: lac_release_2026
+          KEY_ALIAS: lac_key
+          KEY_PASSWORD: lac_release_2026
+        run: |
+          chmod +x ./gradlew
+          ./gradlew assembleRelease --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk ../LosAngelesCrimes-v2.0.0.apk
+          ls -lh ../LosAngelesCrimes-v2.0.0.apk
+
+      - name: Upload APK Build Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: LosAngelesCrimes-v2-APK
+          path: LosAngelesCrimes-v2.0.0.apk
+          if-no-files-found: error
+
+      - name: Publish Signed APK to GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v2.0.0
+          name: "Los Angeles Crimes v2.0.0 — Massive 25 km² Non-Blocky Open-World Android APK"
+          make_latest: true
+          target_commitish: ${{ github.sha }}
+          body: |
+            ## Los Angeles Crimes v2.0.0 (High-FPS Non-PBR Overhaul · Android APK)
+            Download and install **`LosAngelesCrimes-v2.0.0.apk`** directly on any Android 7.0+ device!
+
+            ### What's New in v2.0.0
+            - **Zero-PBR Ultra-Clean High-FPS Mobile Engine**: Removed heavy PBR shaders, PMREM cubemaps, and blinding post-processing bloom in favor of crisp single-pass Lambert/Phong rendering, clear sky gradient dome, balanced lighting, and O(1) spatial hash grid + GPU `InstancedMesh` batching.
+            - **3D Sculpted PewDiePie Protagonist & Organic 15-Joint Anatomy**: Custom lofted multi-ring limbs with seamless spherical ball-socket joints (neck, shoulders, elbows, wrists, spine, pelvis, hips, knees, ankles), swept blonde-brown hair locks, beard, wristwatch, red-plaid collared jacket, active momentum leaning, landing knee compression, 3D in-hand smartphone pose, and full ragdoll physics.
+            - **Massive 5,000m × 5,000m (25 km²) Non-Blocky Los Angeles**:
+              - **Walk-In 6-Bay LAC Luxury Showroom Garage HQ** with parked Cobalt Agera RS, Crimson Supra MK4, LAC Executive Van, Dominator V8, and 1000RR Superbike.
+              - **Multi-Tier Sculpted City Architecture**: Cylindrical glass towers (Westin Bonaventure), chamfered octagonal skyscrapers (158m US Bank Tower + helipad), stepped Art-Deco setbacks, classical brownstone cornices, 3D balconies, cantilevered LA traffic signals, 4-story drivable parking garage, and a 1.8 km elevated freeway viaduct.
+              - **LAX 1.6 km Jet Runway, Mojave Grand Stunt Autodrome, Vinewood Hills Observatory, San Pedro Container Port, & Santa Monica Ocean Pier**.
+            - **3D Multi-Slice Contoured Vehicles + Crimson Katana**: 12-section 3D lofted vehicle bodies with curved fenders, greenhouse tumblehome, sculpted wheel arches, plus the new **Crimson Katana** alongside **Fists, 9mm, M4A1, AWM Sniper Scope, 12G Shotgun, and RPG-7**.
+          files: LosAngelesCrimes-v2.0.0.apk
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

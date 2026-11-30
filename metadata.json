@@ -1,6 +1,5 @@
 {
-  "name": "Neon Syndicate: LA Crime Sandbox",
-  "description": "An open-world 3D stylized Los Angeles crime sandbox featuring seamless on-foot and vehicle driving, police pursuits, stunt ramps, weapon combat, and vibrant anime neon aesthetics.",
-  "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+  "name": "Los Angeles Crimes — 3D Open World Sandbox",
+  "description": "Realistic 3D open-world Los Angeles sandbox featuring free-roam driving with hypercars and superbikes, precision sniper scopes, LAPD police pursuits, in-game smartphone, and a live 3D stunt map builder.",
+  "requestFramePermissions": []
 }
