@@ -10,7 +10,14 @@ export type CameraViewMode = 'third' | 'close' | 'first';
 
 export type StartPreset = 'freeroam' | 'stunt' | 'pursuit' | 'builder';
 
-export type WeaponId = 'fists' | 'pistol' | 'rifle' | 'sniper' | 'shotgun' | 'rpg';
+export type WeaponId =
+  | 'fists'
+  | 'katana'
+  | 'pistol'
+  | 'rifle'
+  | 'sniper'
+  | 'shotgun'
+  | 'rpg';
 
 export interface WeaponSpec {
   id: WeaponId;
@@ -31,7 +38,14 @@ export interface WeaponSpec {
   recoilKick: number;
 }
 
-export type VehicleKind = 'hypercar' | 'supra' | 'sportbike' | 'police' | 'muscle' | 'suv';
+export type VehicleKind =
+  | 'hypercar'
+  | 'supra'
+  | 'sportbike'
+  | 'police'
+  | 'muscle'
+  | 'suv'
+  | 'van';
 
 export interface VehicleSpec {
   kind: VehicleKind;
@@ -104,16 +118,22 @@ export interface NpcEntity {
   nameTag?: string;
   group: THREE.Group;
   pelvis: THREE.Object3D;
+  lowerSpine: THREE.Object3D;
   torso: THREE.Object3D;
+  neck: THREE.Object3D;
   head: THREE.Object3D;
   leftArm: THREE.Object3D;
   leftForearm: THREE.Object3D;
+  leftHand: THREE.Object3D;
   rightArm: THREE.Object3D;
   rightForearm: THREE.Object3D;
+  rightHand: THREE.Object3D;
   leftLeg: THREE.Object3D;
   leftShin: THREE.Object3D;
+  leftFoot: THREE.Object3D;
   rightLeg: THREE.Object3D;
   rightShin: THREE.Object3D;
+  rightFoot: THREE.Object3D;
   torsoMesh: THREE.Mesh;
   x: number;
   y: number;
@@ -122,6 +142,8 @@ export interface NpcEntity {
   vy: number;
   vz: number;
   yaw: number;
+  ragdollSpinX: number;
+  ragdollSpinZ: number;
   hp: number;
   maxHp: number;
   attackCooldown: number;
@@ -149,7 +171,7 @@ export interface PlacedBuilderProp {
   x: number;
   y: number;
   z: number;
-  yaw: number; // radians
+  yaw: number;
   width: number;
   length: number;
   height: number;
@@ -211,6 +233,7 @@ export interface BuildingAABB {
   maxX: number;
   minZ: number;
   maxZ: number;
+  minY?: number;
   height: number;
   district: string;
   walkableRoof?: boolean;
@@ -240,7 +263,7 @@ export interface ChatMessage {
 export interface EditorHudState {
   selectedKind: EditorPropKind;
   selectedPlacedId: number | null;
-  snapGrid: number; // 0 = off, 1 = 1m, 4 = 4m
+  snapGrid: number;
   rotationDeg: number;
   elevation: number;
   placedCount: number;

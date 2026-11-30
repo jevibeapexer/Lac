@@ -1,10 +1,4 @@
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { Sky } from 'three/examples/jsm/objects/Sky.js';
-import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { GameAudio } from './audio';
 import {
   buildDestructibleProp,
@@ -19,7 +13,6 @@ import {
 import { ParticlePool } from './particles';
 import { createProceduralTextures, ProceduralTextures } from './textures';
 import {
-  BuildingAABB,
   CameraViewMode,
   ChatMessage,
   DestructibleProp,
@@ -50,6 +43,7 @@ import {
   getDistrictAt,
   getSurfaceHeightAt,
   ROAD_CENTERS,
+  SpatialBuildingGrid,
   WORLD_BOUND,
   WorldBuildResult,
 } from './world';
@@ -57,10 +51,10 @@ import {
 export const WEAPONS: Record<WeaponId, WeaponSpec> = {
   fists: {
     id: 'fists',
-    name: 'Unarmed Melee',
+    name: 'Unarmed Boxing',
     shortLabel: 'FIST',
-    fireInterval: 0.36,
-    damage: 38,
+    fireInterval: 0.34,
+    damage: 40,
     range: 2.9,
     spread: 0,
     pellets: 1,
@@ -71,88 +65,112 @@ export const WEAPONS: Record<WeaponId, WeaponSpec> = {
     isMelee: true,
     recoilKick: 0.04,
   },
+  katana: {
+    id: 'katana',
+    name: 'Crimson Katana',
+    shortLabel: 'BLADE',
+    fireInterval: 0.38,
+    damage: 95,
+    range: 3.5,
+    spread: 0,
+    pellets: 1,
+    magSize: 1,
+    defaultReserve: 0,
+    reloadTime: 0,
+    tracerColor: 0xf87171,
+    isMelee: true,
+    recoilKick: 0.06,
+  },
   pistol: {
     id: 'pistol',
     name: 'Combat 9mm',
     shortLabel: '9MM',
-    fireInterval: 0.21,
-    damage: 34,
-    range: 95,
-    spread: 0.015,
+    fireInterval: 0.2,
+    damage: 35,
+    range: 110,
+    spread: 0.014,
     pellets: 1,
     magSize: 15,
     defaultReserve: 120,
-    reloadTime: 1.05,
+    reloadTime: 1.0,
     tracerColor: 0xfef08a,
-    recoilKick: 0.07,
+    recoilKick: 0.065,
   },
   rifle: {
     id: 'rifle',
     name: 'M4 Tactical Carbine',
     shortLabel: 'M4A1',
-    fireInterval: 0.095,
-    damage: 26,
-    range: 135,
-    spread: 0.026,
+    fireInterval: 0.092,
+    damage: 27,
+    range: 165,
+    spread: 0.024,
     pellets: 1,
     magSize: 30,
-    defaultReserve: 210,
-    reloadTime: 1.35,
+    defaultReserve: 240,
+    reloadTime: 1.3,
     tracerColor: 0xfde047,
-    recoilKick: 0.055,
+    recoilKick: 0.05,
   },
   sniper: {
     id: 'sniper',
     name: 'AWM Sniper Rifle',
     shortLabel: 'AWM',
-    fireInterval: 0.92,
-    damage: 180,
-    range: 320,
-    spread: 0.0015,
+    fireInterval: 0.9,
+    damage: 190,
+    range: 480,
+    spread: 0.0012,
     pellets: 1,
     magSize: 8,
-    defaultReserve: 55,
-    reloadTime: 1.8,
+    defaultReserve: 64,
+    reloadTime: 1.75,
     tracerColor: 0xffffff,
     hasScope: true,
-    recoilKick: 0.24,
+    recoilKick: 0.22,
   },
   shotgun: {
     id: 'shotgun',
     name: 'Tactical Pump 12G',
     shortLabel: '12G',
-    fireInterval: 0.68,
-    damage: 22,
-    range: 42,
-    spread: 0.085,
+    fireInterval: 0.66,
+    damage: 24,
+    range: 46,
+    spread: 0.082,
     pellets: 7,
     magSize: 8,
-    defaultReserve: 48,
-    reloadTime: 1.55,
+    defaultReserve: 56,
+    reloadTime: 1.5,
     tracerColor: 0xfed7aa,
-    recoilKick: 0.2,
+    recoilKick: 0.18,
   },
   rpg: {
     id: 'rpg',
     name: 'RPG-7 Launcher',
     shortLabel: 'RPG',
-    fireInterval: 1.2,
-    damage: 220,
-    range: 160,
-    spread: 0.008,
+    fireInterval: 1.15,
+    damage: 240,
+    range: 220,
+    spread: 0.006,
     pellets: 1,
     magSize: 3,
-    defaultReserve: 12,
-    reloadTime: 2.1,
+    defaultReserve: 15,
+    reloadTime: 2.0,
     tracerColor: 0xf97316,
-    explosiveRadius: 9.5,
-    recoilKick: 0.35,
+    explosiveRadius: 10.5,
+    recoilKick: 0.32,
   },
 };
 
-export const WEAPON_ORDER: WeaponId[] = ['fists', 'pistol', 'rifle', 'sniper', 'shotgun', 'rpg'];
+export const WEAPON_ORDER: WeaponId[] = [
+  'fists',
+  'katana',
+  'pistol',
+  'rifle',
+  'sniper',
+  'shotgun',
+  'rpg',
+];
 
-const STORAGE_KEY = 'lac_openworld_stats_v2';
+const STORAGE_KEY = 'lac_openworld_stats_v3';
 
 const _v1 = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
@@ -169,27 +187,38 @@ interface WorldPopup {
   life: number;
 }
 
+export type TeleportDestination =
+  | 'garage'
+  | 'downtown'
+  | 'usbank'
+  | 'airport'
+  | 'port_roof'
+  | 'stunt_track'
+  | 'observatory'
+  | 'beach'
+  | 'spawn';
+
 export class SandboxEngine {
   private container: HTMLElement;
   private onHudUpdate: (hud: HudSnapshot) => void;
   public audio = new GameAudio();
 
   private renderer: THREE.WebGLRenderer;
-  private composer: EffectComposer | null = null;
-  private bloomPass: UnrealBloomPass | null = null;
   private scene: THREE.Scene;
   private camera: THREE.PerspectiveCamera;
-  private sky: Sky;
+  private skyDome!: THREE.Mesh;
+  private skyColorsAttr!: THREE.BufferAttribute;
+  private skyVertPositions!: THREE.BufferAttribute;
   private starField: THREE.Points;
   private hemiLight: THREE.HemisphereLight;
   private sunLight: THREE.DirectionalLight;
   private fillLight: THREE.DirectionalLight;
   private textures: ProceduralTextures;
   private worldData: WorldBuildResult;
+  private spatialGrid: SpatialBuildingGrid;
   private particles: ParticlePool;
   private isSoftwareGl: boolean;
 
-  private buildings: BuildingAABB[] = [];
   private ramps: RampData[] = [];
   private decks: WalkableDeck[] = [];
   private vehicles: VehicleEntity[] = [];
@@ -200,29 +229,38 @@ export class SandboxEngine {
   private popups: WorldPopup[] = [];
 
   private playerRig!: HumanCharacterRig;
-  private customSpawn = { x: -16, y: 0.2, z: 32, camYaw: 0 };
+  // Default spawn inside the Walk-In LAC Luxury Showroom Garage looking at the parked fleet & Downtown!
+  private customSpawn = { x: -64, y: 0.06, z: 58, camYaw: -Math.PI * 0.42 };
 
   private player = {
-    x: -16,
-    y: 0.2,
-    z: 32,
+    x: -64,
+    y: 0.06,
+    z: 58,
     vx: 0,
     vy: 0,
     vz: 0,
-    yaw: Math.PI,
+    yaw: Math.PI * 0.58,
+    prevYaw: Math.PI * 0.58,
+    turnLean: 0,
+    accelLean: 0,
+    landingSquat: 0,
+    ragdollTimer: 0,
+    phoneOpen: false,
     walkPhase: 0,
     punchPhase: 0,
+    slashCombo: 0,
     health: 100,
     maxHealth: 100,
     armor: 50,
-    cash: 2500,
+    cash: 5000,
     coyoteTimer: 0,
     jumpBuffer: 0,
     grounded: true,
     inVehicleId: null as number | null,
-    weaponId: 'pistol' as WeaponId,
+    weaponId: 'fists' as WeaponId,
     ammo: {
       fists: 1,
+      katana: 1,
       pistol: 15,
       rifle: 30,
       sniper: 8,
@@ -231,11 +269,12 @@ export class SandboxEngine {
     } as Record<WeaponId, number>,
     reserve: {
       fists: 0,
+      katana: 0,
       pistol: 120,
-      rifle: 210,
-      sniper: 55,
-      shotgun: 48,
-      rpg: 12,
+      rifle: 240,
+      sniper: 64,
+      shotgun: 56,
+      rpg: 15,
     } as Record<WeaponId, number>,
     reloading: false,
     reloadTimer: 0,
@@ -250,14 +289,14 @@ export class SandboxEngine {
 
   private mode: GameMode = 'title';
   private timeOfDay: TimeOfDay = 'day';
-  private graphicsQuality: GraphicsQuality = 'ultra';
+  private graphicsQuality: GraphicsQuality = 'high';
   private cameraView: CameraViewMode = 'third';
   private invincible = false;
   private moonGravity = false;
   private slowMo = false;
 
-  // LAC Sandbox Map Builder State (Image 1!)
-  private editorCamPos = new THREE.Vector3(-10, 14, 42);
+  // LAC Sandbox Map Builder State
+  private editorCamPos = new THREE.Vector3(-18, 16, 48);
   private editorPreviewGroup: THREE.Group | null = null;
   private editorState = {
     selectedKind: 'stunt_road' as EditorPropKind,
@@ -274,12 +313,12 @@ export class SandboxEngine {
     {
       id: 1,
       sender: 'LAC SERVER',
-      text: 'Welcome to Los Angeles Crimes! Use Phone or /help for vehicles & cheats.',
+      text: 'Welcome to Los Angeles Crimes (25 km² World)! Use Phone or /help for cars, katana & teleports.',
       color: '#38bdf8',
     },
   ];
 
-  private savedStats: SavedStats = { highScore: 2500, bestWanted: 0, totalTakedowns: 0 };
+  private savedStats: SavedStats = { highScore: 5000, bestWanted: 0, totalTakedowns: 0 };
 
   // Wanted / LAPD Pursuit System
   private heatPoints = 0;
@@ -289,10 +328,10 @@ export class SandboxEngine {
   private roadblockTimer = 0;
 
   // Camera
-  private camYaw = Math.PI;
-  private camPitch = 0.2;
-  private camPos = new THREE.Vector3(-16, 5, 42);
-  private camLook = new THREE.Vector3(-16, 1.6, 32);
+  private camYaw = -Math.PI * 0.42;
+  private camPitch = 0.14;
+  private camPos = new THREE.Vector3(-70, 3, 62);
+  private camLook = new THREE.Vector3(-52, 1.6, 52);
   private shakeIntensity = 0;
   private hitstopTimer = 0;
   private hitMarkerTicks = 0;
@@ -361,79 +400,72 @@ export class SandboxEngine {
     const width = container.clientWidth || window.innerWidth;
     const height = container.clientHeight || window.innerHeight;
 
+    // Direct Single-Pass Non-PBR WebGLRenderer (Zero Post-Processing, Zero Blown-Out Glare!)
     this.renderer = new THREE.WebGLRenderer({
       antialias: !this.isSoftwareGl,
       powerPreference: 'high-performance',
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.05;
+    this.renderer.toneMapping = THREE.NoToneMapping;
     this.renderer.setPixelRatio(
-      this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2)
+      this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 1.35)
     );
     this.renderer.setSize(width, height);
     this.renderer.shadowMap.enabled = !this.isSoftwareGl;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     container.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
-    this.scene.fog = new THREE.FogExp2(0xcbdceb, 0.00115);
+    // Distant crisp linear fog (starts at 1,150m, ends at 3,200m — zero milky haze near player!)
+    this.scene.fog = new THREE.Fog(0x93c5fd, 1150, 3200);
 
-    // Studio Reflections for Glossy Automotive Clearcoat & Skyscraper Glass
-    const pmrem = new THREE.PMREMGenerator(this.renderer);
-    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    pmrem.dispose();
+    this.camera = new THREE.PerspectiveCamera(62, width / height, 0.25, 3600);
 
-    this.camera = new THREE.PerspectiveCamera(62, width / height, 0.2, 1150);
-
-    // Physical Atmospheric Sky Dome + Night Starfield
-    this.sky = new Sky();
-    this.sky.scale.setScalar(2600);
-    this.scene.add(this.sky);
-
+    // Lightweight Vertex-Colored Sky Gradient Dome + Night Stars
+    this.buildSkyDome();
     this.starField = this.buildStarField();
     this.scene.add(this.starField);
 
-    // Realistic Outdoor Sun + Sky Hemisphere Lighting
-    this.hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x6b665e, 1.05);
+    // Balanced Crisp Outdoor Lighting (No 2.9x nuclear overexposure!)
+    this.hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x57534e, 0.74);
     this.scene.add(this.hemiLight);
 
-    this.sunLight = new THREE.DirectionalLight(0xfff7ed, 2.8);
+    this.sunLight = new THREE.DirectionalLight(0xfffdf5, 0.92);
     this.sunLight.position.set(85, 130, 65);
     this.sunLight.castShadow = !this.isSoftwareGl;
-    const shadowRes = this.graphicsQuality === 'ultra' ? 2048 : 1024;
-    this.sunLight.shadow.mapSize.set(shadowRes, shadowRes);
+    this.sunLight.shadow.mapSize.set(1024, 1024);
     this.sunLight.shadow.camera.near = 10;
-    this.sunLight.shadow.camera.far = 280;
-    const d = 72;
+    this.sunLight.shadow.camera.far = 260;
+    const d = 64;
     this.sunLight.shadow.camera.left = -d;
     this.sunLight.shadow.camera.right = d;
     this.sunLight.shadow.camera.top = d;
     this.sunLight.shadow.camera.bottom = -d;
-    this.sunLight.shadow.bias = -0.0004;
-    this.sunLight.shadow.normalBias = 0.025;
+    this.sunLight.shadow.bias = -0.0005;
     this.scene.add(this.sunLight);
     this.scene.add(this.sunLight.target);
 
-    this.fillLight = new THREE.DirectionalLight(0x93c5fd, 0.55);
+    this.fillLight = new THREE.DirectionalLight(0x93c5fd, 0.28);
     this.fillLight.position.set(-70, 50, -65);
     this.scene.add(this.fillLight);
 
-    // Post-Processing Composer (Realistic HDR Bloom on Ultra)
-    this.setupPostProcessing(width, height);
-
-    // Build Textures & Massive Free-Roam Los Angeles World
+    // Build Textures & Colossal 25 km² Non-Blocky Los Angeles World
     const maxAniso = this.renderer.capabilities.getMaxAnisotropy();
     this.textures = createProceduralTextures(maxAniso);
     this.worldData = buildLosAngelesWorld(this.scene, this.textures);
-    this.buildings = this.worldData.buildings;
+    this.spatialGrid = this.worldData.spatialGrid;
     this.ramps = this.worldData.ramps;
     this.decks = this.worldData.decks;
 
     this.particles = new ParticlePool(this.scene);
 
-    // Player & World Population
-    this.playerRig = buildHumanCharacter('player', this.textures.contactShadow, 0);
+    // Sculpted 3D PewDiePie Main Character with 15-Joint Anatomy!
+    this.playerRig = buildHumanCharacter(
+      'player',
+      this.textures.contactShadow,
+      0,
+      this.textures.redPlaid
+    );
     this.scene.add(this.playerRig.group);
 
     this.spawnWorldEntities();
@@ -441,13 +473,48 @@ export class SandboxEngine {
     this.setTimeOfDay('day');
     this.resetPlayerState();
 
-    if (!this.isSoftwareGl) {
-      this.renderer.compile(this.scene, this.camera);
-    }
-
     this.bindEvents();
     this.emitHud();
     this.startLoop();
+  }
+
+  private buildSkyDome(): void {
+    const geo = new THREE.SphereGeometry(3350, 24, 14);
+    const pos = geo.attributes.position as THREE.BufferAttribute;
+    const colors = new Float32Array(pos.count * 3);
+    const colorAttr = new THREE.BufferAttribute(colors, 3);
+    geo.setAttribute('color', colorAttr);
+
+    const mat = new THREE.MeshBasicMaterial({
+      vertexColors: true,
+      side: THREE.BackSide,
+      fog: false,
+      depthWrite: false,
+    });
+    this.skyDome = new THREE.Mesh(geo, mat);
+    this.skyDome.renderOrder = -10;
+    this.skyColorsAttr = colorAttr;
+    this.skyVertPositions = pos;
+    this.scene.add(this.skyDome);
+  }
+
+  private updateSkyDomeColors(topHex: number, midHex: number, botHex: number): void {
+    const cTop = new THREE.Color(topHex);
+    const cMid = new THREE.Color(midHex);
+    const cBot = new THREE.Color(botHex);
+    const tmp = new THREE.Color();
+
+    for (let i = 0; i < this.skyVertPositions.count; i++) {
+      const yNorm = THREE.MathUtils.clamp(this.skyVertPositions.getY(i) / 3350, -0.2, 1);
+      if (yNorm >= 0) {
+        const t = Math.pow(yNorm, 0.55);
+        tmp.copy(cMid).lerp(cTop, t);
+      } else {
+        tmp.copy(cBot);
+      }
+      this.skyColorsAttr.setXYZ(i, tmp.r, tmp.g, tmp.b);
+    }
+    this.skyColorsAttr.needsUpdate = true;
   }
 
   private buildStarField(): THREE.Points {
@@ -455,8 +522,8 @@ export class SandboxEngine {
     const pos = new Float32Array(count * 3);
     for (let i = 0; i < count; i++) {
       const theta = Math.random() * Math.PI * 2;
-      const phi = Math.acos(0.15 + Math.random() * 0.85);
-      const r = 980;
+      const phi = Math.acos(0.12 + Math.random() * 0.88);
+      const r = 2900;
       pos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
       pos[i * 3 + 1] = r * Math.cos(phi);
       pos[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
@@ -465,123 +532,69 @@ export class SandboxEngine {
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     const mat = new THREE.PointsMaterial({
       color: 0xf8fafc,
-      size: 2.2,
+      size: 2.0,
       sizeAttenuation: false,
-      transparent: true,
-      opacity: 0.85,
+      fog: false,
     });
     const pts = new THREE.Points(geo, mat);
     pts.visible = false;
     return pts;
   }
 
-  private setupPostProcessing(width: number, height: number): void {
-    if (this.composer) {
-      this.composer.dispose();
-      this.composer = null;
-      this.bloomPass = null;
+  public setPhoneOpen(open: boolean): void {
+    this.player.phoneOpen = open;
+    if (this.playerRig.phoneProp) {
+      this.playerRig.phoneProp.visible = open && this.player.inVehicleId === null;
     }
-    if (this.isSoftwareGl || this.graphicsQuality !== 'ultra') {
-      return;
-    }
-
-    const rt = new THREE.WebGLRenderTarget(width, height, {
-      type: THREE.HalfFloatType,
-      samples: 2,
-    });
-    const composer = new EffectComposer(this.renderer, rt);
-    const renderPass = new RenderPass(this.scene, this.camera);
-    const bloomPass = new UnrealBloomPass(
-      new THREE.Vector2(width, height),
-      0.24,
-      0.55,
-      0.88
-    );
-    const outputPass = new OutputPass();
-
-    composer.addPass(renderPass);
-    composer.addPass(bloomPass);
-    composer.addPass(outputPass);
-
-    this.composer = composer;
-    this.bloomPass = bloomPass;
   }
 
   public setTimeOfDay(tod: TimeOfDay): void {
     this.timeOfDay = tod;
-    const uniforms = this.sky.material.uniforms;
+    const fog = this.scene.fog as THREE.Fog;
 
     if (tod === 'day') {
-      this.sky.visible = true;
       this.starField.visible = false;
-      uniforms['turbidity'].value = 3.2;
-      uniforms['rayleigh'].value = 1.35;
-      uniforms['mieCoefficient'].value = 0.004;
-      uniforms['mieDirectionalG'].value = 0.82;
-      const sunDir = new THREE.Vector3().setFromSphericalCoords(
-        1,
-        THREE.MathUtils.degToRad(42),
-        THREE.MathUtils.degToRad(145)
-      );
-      uniforms['sunPosition'].value.copy(sunDir);
-
-      this.scene.background = new THREE.Color(0x8ec5fc);
-      (this.scene.fog as THREE.FogExp2).color.setHex(0xc8dce8);
-      (this.scene.fog as THREE.FogExp2).density = 0.00095;
-      this.hemiLight.color.setHex(0xe0f2fe);
-      this.hemiLight.groundColor.setHex(0x78716c);
-      this.hemiLight.intensity = 1.15;
-      this.sunLight.color.setHex(0xfffbeb);
-      this.sunLight.intensity = 2.9;
-      this.fillLight.intensity = 0.6;
-      this.renderer.toneMappingExposure = 1.02;
-      if (this.bloomPass) this.bloomPass.strength = 0.18;
+      this.updateSkyDomeColors(0x1d4ed8, 0x7dd3fc, 0x93c5fd);
+      this.scene.background = new THREE.Color(0x7dd3fc);
+      fog.color.setHex(0x93c5fd);
+      fog.near = 1150;
+      fog.far = 3200;
+      this.hemiLight.color.setHex(0xdbeafe);
+      this.hemiLight.groundColor.setHex(0x57534e);
+      this.hemiLight.intensity = 0.74;
+      this.sunLight.color.setHex(0xfffdf5);
+      this.sunLight.intensity = 0.92;
+      this.fillLight.intensity = 0.28;
     } else if (tod === 'sunset') {
-      // Warm California Sunset (Exact atmosphere of Image 3!)
-      this.sky.visible = true;
       this.starField.visible = false;
-      uniforms['turbidity'].value = 8.5;
-      uniforms['rayleigh'].value = 2.8;
-      uniforms['mieCoefficient'].value = 0.009;
-      uniforms['mieDirectionalG'].value = 0.88;
-      const sunDir = new THREE.Vector3().setFromSphericalCoords(
-        1,
-        THREE.MathUtils.degToRad(84),
-        THREE.MathUtils.degToRad(250)
-      );
-      uniforms['sunPosition'].value.copy(sunDir);
-
-      this.scene.background = new THREE.Color(0xd98a5f);
-      (this.scene.fog as THREE.FogExp2).color.setHex(0xc9825b);
-      (this.scene.fog as THREE.FogExp2).density = 0.00125;
+      this.updateSkyDomeColors(0x312e81, 0xea580c, 0xfdba74);
+      this.scene.background = new THREE.Color(0xea580c);
+      fog.color.setHex(0xd97757);
+      fog.near = 1000;
+      fog.far = 2900;
       this.hemiLight.color.setHex(0xfdba74);
-      this.hemiLight.groundColor.setHex(0x3f2e2b);
-      this.hemiLight.intensity = 0.95;
+      this.hemiLight.groundColor.setHex(0x3b2c26);
+      this.hemiLight.intensity = 0.66;
       this.sunLight.color.setHex(0xfb923c);
-      this.sunLight.intensity = 2.35;
-      this.fillLight.intensity = 0.45;
-      this.renderer.toneMappingExposure = 1.08;
-      if (this.bloomPass) this.bloomPass.strength = 0.28;
+      this.sunLight.intensity = 0.88;
+      this.fillLight.intensity = 0.22;
     } else {
-      // Realistic Starry LA Night (Exact atmosphere of Images 6 & 7!)
-      this.sky.visible = false;
       this.starField.visible = true;
-      this.scene.background = new THREE.Color(0x0b101b);
-      (this.scene.fog as THREE.FogExp2).color.setHex(0x0d1321);
-      (this.scene.fog as THREE.FogExp2).density = 0.00145;
-      this.hemiLight.color.setHex(0x3b5278);
-      this.hemiLight.groundColor.setHex(0x11151c);
-      this.hemiLight.intensity = 0.65;
-      this.sunLight.color.setHex(0x93c5fd); // Cool moonlight shadows
-      this.sunLight.intensity = 0.72;
-      this.fillLight.intensity = 0.3;
-      this.renderer.toneMappingExposure = 1.18;
-      if (this.bloomPass) this.bloomPass.strength = 0.42;
+      this.updateSkyDomeColors(0x050811, 0x0f172a, 0x090d16);
+      this.scene.background = new THREE.Color(0x090d16);
+      fog.color.setHex(0x0c1220);
+      fog.near = 900;
+      fog.far = 2700;
+      this.hemiLight.color.setHex(0x475569);
+      this.hemiLight.groundColor.setHex(0x111827);
+      this.hemiLight.intensity = 0.52;
+      this.sunLight.color.setHex(0x93c5fd);
+      this.sunLight.intensity = 0.48;
+      this.fillLight.intensity = 0.18;
     }
 
     applyWorldTimeOfDay(this.worldData, tod);
 
-    // Auto-enable vehicle headlights in Sunset & Night!
     const shouldLight = tod !== 'day';
     this.vehicles.forEach((v) => {
       if (!v.occupiedByPlayer) {
@@ -596,27 +609,32 @@ export class SandboxEngine {
 
   public setGraphicsQuality(q: GraphicsQuality): void {
     this.graphicsQuality = this.isSoftwareGl ? 'medium' : q;
-    const w = this.container.clientWidth || window.innerWidth;
-    const h = this.container.clientHeight || window.innerHeight;
     this.renderer.shadowMap.enabled = this.graphicsQuality !== 'medium' && !this.isSoftwareGl;
-    this.renderer.setPixelRatio(
+    const dprCap =
       this.graphicsQuality === 'medium' || this.isSoftwareGl
-        ? 1
-        : Math.min(window.devicePixelRatio, 2)
-    );
-    this.setupPostProcessing(w, h);
-    this.setTimeOfDay(this.timeOfDay);
+        ? 1.0
+        : this.graphicsQuality === 'high'
+        ? 1.35
+        : 1.65;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, dprCap));
+    const shadowRes = this.graphicsQuality === 'ultra' ? 2048 : 1024;
+    if (this.sunLight.shadow.mapSize.width !== shadowRes) {
+      this.sunLight.shadow.mapSize.set(shadowRes, shadowRes);
+      this.sunLight.shadow.map?.dispose();
+      this.sunLight.shadow.map = null;
+    }
+    this.emitHud();
   }
 
   private applyVehicleHeadlights(v: VehicleEntity, on: boolean): void {
     v.headlightsOn = on;
-    const nightBoost = this.timeOfDay === 'night' ? 1.0 : this.timeOfDay === 'sunset' ? 0.6 : 0.22;
+    const nightBoost = this.timeOfDay === 'night' ? 1.0 : this.timeOfDay === 'sunset' ? 0.55 : 0.15;
     v.headlightMeshes.forEach((m) => {
-      (m.material as THREE.MeshStandardMaterial).emissiveIntensity = on ? 2.8 : 0.25;
+      (m.material as THREE.MeshBasicMaterial).color.setHex(on ? 0xffffff : 0x64748b);
     });
     v.headlightBeams.forEach((b) => {
       b.visible = on && this.timeOfDay !== 'day';
-      (b.material as THREE.MeshBasicMaterial).opacity = 0.58 * nightBoost;
+      (b.material as THREE.MeshBasicMaterial).opacity = 0.52 * nightBoost;
     });
   }
 
@@ -626,7 +644,7 @@ export class SandboxEngine {
       if (raw) {
         const parsed = JSON.parse(raw) as Partial<SavedStats>;
         this.savedStats = {
-          highScore: parsed.highScore ?? 2500,
+          highScore: parsed.highScore ?? 5000,
           bestWanted: parsed.bestWanted ?? 0,
           totalTakedowns: parsed.totalTakedowns ?? 0,
         };
@@ -651,14 +669,14 @@ export class SandboxEngine {
   }
 
   private spawnWorldEntities(): void {
-    // 1. Iconic LAC Starter Fleet parked right around Pershing Square Spawn (-16, 32)!
-    this.spawnVehicle('hypercar', -7, 21, Math.PI, 'parked', 0xd91e2a); // Red Agera RS (Image 7!)
-    this.spawnVehicle('supra', -24, 21, Math.PI, 'parked', 0xc8232c); // Red Supra MK4 (Image 3!)
-    this.spawnVehicle('sportbike', -15, 22, Math.PI, 'parked', 0xdc1f26); // Red 1000RR Superbike (Image 8!)
-    this.spawnVehicle('police', -95, 58, Math.PI * 0.5, 'parked'); // Parked LAPD Cruiser near Precinct!
-    this.spawnVehicle('police', -95, 52, Math.PI * 0.5, 'parked');
+    // 1. Walk-In LAC Luxury Showroom Garage Fleet at (-52, 52) — Exact Match to Screenshot 9!
+    this.spawnVehicle('hypercar', -42, 43, Math.PI * 0.42, 'parked', 0x2563eb); // Cobalt Blue Agera RS!
+    this.spawnVehicle('van', -47, 48, Math.PI * 0.42, 'parked', 0x4f6d9a); // LAC Executive Van!
+    this.spawnVehicle('supra', -52, 53, Math.PI * 0.42, 'parked', 0xd91e2a); // Crimson Supra MK4 GT!
+    this.spawnVehicle('muscle', -57, 58, Math.PI * 0.42, 'parked', 0x334155); // Classic Muscle V8!
+    this.spawnVehicle('sportbike', -42, 60, Math.PI * 0.5, 'parked', 0xdc1f26); // Red 1000RR Superbike!
 
-    // Additional signature vehicles parked at landmarks (Beach, Stunt Circuit, Port)
+    // Additional Landmark Fleet across the 25 km² Map
     const landmarkVehicles: Array<{
       kind: VehicleKind;
       x: number;
@@ -666,34 +684,37 @@ export class SandboxEngine {
       yaw: number;
       col?: number;
     }> = [
-      { kind: 'sportbike', x: -286, z: 12, yaw: 0, col: 0xdc1f26 }, // Ocean Ave Superbike (Image 8!)
-      { kind: 'hypercar', x: 332, z: 148, yaw: Math.PI, col: 0xfacc15 }, // Stunt Circuit Hypercar
-      { kind: 'supra', x: 342, z: 148, yaw: Math.PI, col: 0xef4444 },
-      { kind: 'suv', x: 26, z: -6, yaw: -Math.PI * 0.5, col: 0x1e293b },
-      { kind: 'muscle', x: -140, z: -60, yaw: 0, col: 0xd97706 },
-      { kind: 'sportbike', x: 215, z: 175, yaw: -Math.PI * 0.5, col: 0x2563eb },
+      { kind: 'supra', x: -12, z: 22, yaw: Math.PI, col: 0xd91e2a }, // Central Blvd Red Supra
+      { kind: 'police', x: 52, z: 48, yaw: -Math.PI * 0.5 }, // Downtown LAPD Cruiser
+      { kind: 'police', x: 52, z: 55, yaw: -Math.PI * 0.5 },
+      { kind: 'hypercar', x: 1220, z: -180, yaw: Math.PI * 0.5, col: 0xfacc15 }, // LAX Runway Hypercar!
+      { kind: 'sportbike', x: 1220, z: -172, yaw: Math.PI * 0.5, col: 0xdc1f26 }, // LAX Runway Superbike!
+      { kind: 'supra', x: 1130, z: 165, yaw: Math.PI, col: 0xef4444 }, // Mojave Stunt Autodrome
+      { kind: 'sportbike', x: -1560, z: 12, yaw: -Math.PI * 0.5, col: 0xdc1f26 }, // Santa Monica Pier
+      { kind: 'suv', x: 0, z: -1125, yaw: 0, col: 0x1e293b }, // Vinewood Observatory
+      { kind: 'sportbike', x: 515, z: 490, yaw: 0, col: 0x2563eb }, // Harbor Container Port
     ];
     landmarkVehicles.forEach((s) =>
       this.spawnVehicle(s.kind, s.x, s.z, s.yaw, 'parked', s.col)
     );
 
-    // 2. Realistic Ambient Los Angeles Traffic Cruising Boulevards
+    // 2. Ambient Los Angeles Boulevard Traffic (32 cars & bikes cruising the metropolis)
     const trafficPalette = [
-      0xd91e2a, 0xf8fafc, 0x1e293b, 0x334155, 0xd97706, 0x2563eb, 0x52525b, 0x991b1b,
+      0xd91e2a, 0xf8fafc, 0x1e293b, 0x334155, 0xd97706, 0x2563eb, 0x4f6d9a, 0x991b1b,
     ];
     const trafficKinds: VehicleKind[] = [
       'supra',
       'suv',
       'muscle',
+      'van',
       'hypercar',
       'sportbike',
-      'suv',
     ];
-    for (let i = 0; i < 24; i++) {
+    for (let i = 0; i < 32; i++) {
       const onNS = i % 2 === 0;
-      const roadCoord = ROAD_CENTERS[(i * 2 + 1) % ROAD_CENTERS.length];
-      const posAlong = -240 + ((i * 53) % 480);
-      const laneOff = i % 4 < 2 ? 4.6 : -4.6;
+      const roadCoord = ROAD_CENTERS[(i * 2 + 3) % ROAD_CENTERS.length];
+      const posAlong = -720 + ((i * 89) % 1440);
+      const laneOff = i % 4 < 2 ? 5.2 : -5.2;
       const dir = laneOff > 0 ? 1 : -1;
       const x = onNS ? roadCoord + laneOff : posAlong;
       const z = onNS ? posAlong : roadCoord + laneOff;
@@ -709,29 +730,27 @@ export class SandboxEngine {
       if (v.bikeRiderGroup) v.bikeRiderGroup.visible = true;
     }
 
-    // 3. LAPD Precinct Crime-Scene Tape Barricades + Explosive Drums & Hydrants
+    // 3. Destructible Street Props & Crime-Scene Barricades
     const propSpots: Array<{
       kind: 'crate' | 'barrel' | 'hydrant' | 'police_tape';
       x: number;
       z: number;
     }> = [
-      { kind: 'police_tape', x: -105, z: 56 },
-      { kind: 'police_tape', x: -98, z: 56 },
-      { kind: 'hydrant', x: -2, z: 24 },
-      { kind: 'hydrant', x: -26, z: 24 },
-      { kind: 'barrel', x: 12, z: 8 },
-      { kind: 'barrel', x: 13.5, z: 8.6 },
-      { kind: 'crate', x: -38, z: 12 },
-      { kind: 'barrel', x: 220, z: 162 },
-      { kind: 'barrel', x: 222, z: 163 },
-      { kind: 'crate', x: 224, z: 160 },
-      { kind: 'barrel', x: 312, z: 76 },
-      { kind: 'hydrant', x: -270, z: 18 },
-      { kind: 'hydrant', x: 60, z: -60 },
+      { kind: 'police_tape', x: 48, z: 44 },
+      { kind: 'police_tape', x: 56, z: 44 },
+      { kind: 'hydrant', x: -14, z: 24 },
+      { kind: 'hydrant', x: 14, z: 24 },
+      { kind: 'barrel', x: 22, z: -18 },
+      { kind: 'barrel', x: 23.6, z: -17.2 },
+      { kind: 'crate', x: -24, z: -18 },
+      { kind: 'barrel', x: 505, z: 478 },
+      { kind: 'barrel', x: 1108, z: 112 },
+      { kind: 'hydrant', x: -140, z: 18 },
+      { kind: 'hydrant', x: 140, z: -18 },
     ];
     propSpots.forEach((p) => {
       const mesh = buildDestructibleProp(p.kind, this.textures);
-      const baseY = p.x >= -290 && p.x <= 290 ? 0.2 : 0.02;
+      const baseY = Math.abs(p.x) <= 990 && Math.abs(p.z) <= 990 ? 0.18 : 0.02;
       mesh.position.set(p.x, baseY, p.z);
       this.scene.add(mesh);
       this.props.push({
@@ -748,34 +767,31 @@ export class SandboxEngine {
       });
     });
 
-    // 4. LAPD Patrol Officers, Street Gang Rivals & LA Sidewalk Civilians
-    const officerSpots = [
-      [-102, 53],
-      [-108, 53],
-      [60, 12],
-      [-150, -12],
-    ];
-    officerSpots.forEach(([ox, oz], idx) => this.spawnNpc('officer', ox, oz, idx));
+    // 4. LAPD Officers, Rival Gang Crews & LA Pedestrians
+    [
+      [48, 50],
+      [54, 52],
+      [130, 12],
+      [-150, -14],
+    ].forEach(([ox, oz], idx) => this.spawnNpc('officer', ox, oz, idx));
 
-    const gangSpots = [
-      [18, -18],
-      [22, -22],
-      [195, 165],
-      [202, 170],
-      [148, -135],
-      [-165, 145],
-      [85, 85],
-    ];
-    gangSpots.forEach(([gx, gz], idx) => this.spawnNpc('gang', gx, gz, idx + 10));
+    [
+      [26, -24],
+      [30, -28],
+      [460, 480],
+      [468, 486],
+      [155, -145],
+      [-185, 165],
+      [210, 210],
+    ].forEach(([gx, gz], idx) => this.spawnNpc('gang', gx, gz, idx + 10));
 
-    // Strolling LA Pedestrians along sidewalks & Santa Monica promenade
-    for (let i = 0; i < 18; i++) {
-      const cx = -245 + ((i * 70) % 490);
-      const cz = -205 + ((i * 85) % 420);
+    for (let i = 0; i < 24; i++) {
+      const cx = -560 + ((i * 110) % 1120);
+      const cz = -480 + ((i * 130) % 960);
       this.spawnNpc('civilian', cx + 18, cz, i + 30);
     }
 
-    // 5. Pickups (Cash Bundles, Medkits, Kevlar Vests, Ammo Crates)
+    // 5. Pickups Across Landmarks
     const pickupSpots: Array<{
       kind: 'cash' | 'health' | 'ammo' | 'armor';
       x: number;
@@ -783,18 +799,18 @@ export class SandboxEngine {
       z: number;
       value: number;
     }> = [
-      { kind: 'cash', x: 0, z: -28, value: 1000 },
-      { kind: 'ammo', x: -30, z: 28, value: 60 },
-      { kind: 'armor', x: -36, z: 36, value: 50 },
-      { kind: 'health', x: -12, z: 44, value: 50 },
-      { kind: 'cash', x: 35, y: 118.9, z: -35, value: 5000 }, // US Bank Tower Rooftop Helipad Bonus!
-      { kind: 'cash', x: 312, y: 10.6, z: 56, value: 2500 }, // Sky-Track Jump Bonus!
-      { kind: 'ammo', x: 241, y: 16.2, z: 175, value: 60 }, // Port Warehouse Rooftop!
-      { kind: 'cash', x: -500, y: 1.9, z: 0, value: 1500 }, // End of Santa Monica Pier!
+      { kind: 'cash', x: 0, z: -34, value: 1500 },
+      { kind: 'ammo', x: -30, z: 32, value: 60 },
+      { kind: 'armor', x: -64, y: 0.1, z: 42, value: 50 },
+      { kind: 'health', x: -18, z: 48, value: 50 },
+      { kind: 'cash', x: 70, y: 158.2, z: -70, value: 10000 }, // US Bank 158m Helipad!
+      { kind: 'cash', x: 1100, y: 12.2, z: 48, value: 3500 }, // Mojave Sky-Track!
+      { kind: 'cash', x: 1800, y: 0.1, z: -180, value: 2500 }, // LAX Runway!
+      { kind: 'cash', x: -1820, y: 2.6, z: 0, value: 2500 }, // Santa Monica Pier!
     ];
     pickupSpots.forEach((pk) => {
       const mesh = buildPickupMesh(pk.kind);
-      const py = pk.y ?? 0.22;
+      const py = pk.y ?? 0.2;
       mesh.position.set(pk.x, py, pk.z);
       this.scene.add(mesh);
       this.pickups.push({
@@ -822,9 +838,16 @@ export class SandboxEngine {
   ): VehicleEntity {
     const spec = VEHICLE_SPECS[kind];
     const rig = buildVehicleModel(spec, this.textures, customColor);
-    rig.group.position.set(x, 0.03, z);
+    rig.group.position.set(x, 0.04, z);
     rig.group.rotation.y = yaw;
     this.scene.add(rig.group);
+
+    const maxHp =
+      kind === 'van' || kind === 'suv' || kind === 'police'
+        ? 250
+        : kind === 'sportbike'
+        ? 120
+        : 180;
 
     const v: VehicleEntity = {
       id: this.nextEntityId++,
@@ -844,7 +867,7 @@ export class SandboxEngine {
       exhaustFlameRight: rig.exhaustFlameRight,
       bikeRiderGroup: rig.bikeRiderGroup,
       x,
-      y: 0.03,
+      y: 0.04,
       z,
       vx: 0,
       vy: 0,
@@ -855,8 +878,8 @@ export class SandboxEngine {
       speed: 0,
       steerAngle: 0,
       wheelSpin: 0,
-      hp: kind === 'suv' || kind === 'police' ? 240 : kind === 'sportbike' ? 110 : 170,
-      maxHp: kind === 'suv' || kind === 'police' ? 240 : kind === 'sportbike' ? 110 : 170,
+      hp: maxHp,
+      maxHp,
       drifting: false,
       boosting: false,
       headlightsOn: this.timeOfDay !== 'day',
@@ -878,7 +901,7 @@ export class SandboxEngine {
 
   private spawnNpc(role: NpcRole, x: number, z: number, seed = 0): NpcEntity {
     const rig = buildHumanCharacter(role, this.textures.contactShadow, seed);
-    rig.group.position.set(x, 0.2, z);
+    rig.group.position.set(x, 0.18, z);
     this.scene.add(rig.group);
 
     const maxHp = role === 'swat' ? 130 : role === 'officer' ? 95 : role === 'gang' ? 75 : 50;
@@ -887,24 +910,32 @@ export class SandboxEngine {
       role,
       group: rig.group,
       pelvis: rig.pelvis,
+      lowerSpine: rig.lowerSpine,
       torso: rig.torso,
+      neck: rig.neck,
       head: rig.head,
       leftArm: rig.leftArm,
       leftForearm: rig.leftForearm,
+      leftHand: rig.leftHand,
       rightArm: rig.rightArm,
       rightForearm: rig.rightForearm,
+      rightHand: rig.rightHand,
       leftLeg: rig.leftLeg,
       leftShin: rig.leftShin,
+      leftFoot: rig.leftFoot,
       rightLeg: rig.rightLeg,
       rightShin: rig.rightShin,
+      rightFoot: rig.rightFoot,
       torsoMesh: rig.torsoMesh,
       x,
-      y: 0.2,
+      y: 0.18,
       z,
       vx: 0,
       vy: 0,
       vz: 0,
       yaw: Math.random() * Math.PI * 2,
+      ragdollSpinX: 0,
+      ragdollSpinZ: 0,
       hp: maxHp,
       maxHp,
       attackCooldown: 0.8 + Math.random() * 1.1,
@@ -936,27 +967,34 @@ export class SandboxEngine {
     this.player.vy = 0;
     this.player.vz = 0;
     this.player.yaw = this.customSpawn.camYaw + Math.PI;
+    this.player.prevYaw = this.player.yaw;
+    this.player.turnLean = 0;
+    this.player.accelLean = 0;
+    this.player.landingSquat = 0;
+    this.player.ragdollTimer = 0;
     this.player.health = 100;
     this.player.armor = 50;
     this.player.adsActive = false;
     this.player.handsUp = false;
-    this.selectWeapon('pistol', true);
+    this.selectWeapon('fists', true);
     this.refillAllAmmo();
 
     this.playerRig.group.visible = true;
+    this.playerRig.pelvis.rotation.set(0, 0, 0);
+    this.playerRig.pelvis.position.set(0, 0.92, 0);
     this.playerRig.group.position.set(this.player.x, this.player.y, this.player.z);
+    this.playerRig.group.rotation.y = this.player.yaw;
 
     this.heatPoints = 0;
     this.wantedStars = 0;
     this.timeSinceCrime = 10;
     this.camYaw = this.customSpawn.camYaw;
-    this.camPitch = 0.16;
+    this.camPitch = 0.14;
     this.bannerText = null;
 
-    // Clean up pursuit police beyond initial fleet
     for (let i = this.vehicles.length - 1; i >= 0; i--) {
       const v = this.vehicles[i];
-      if ((v.aiRole === 'police' || v.aiRole === 'roadblock') && i >= 35) {
+      if ((v.aiRole === 'police' || v.aiRole === 'roadblock') && i >= 48) {
         this.scene.remove(v.group);
         this.vehicles.splice(i, 1);
       } else if (v.destroyed) {
@@ -967,14 +1005,14 @@ export class SandboxEngine {
     }
     for (let i = this.npcs.length - 1; i >= 0; i--) {
       const e = this.npcs[i];
-      if ((e.role === 'officer' || e.role === 'swat') && i >= 30) {
+      if ((e.role === 'officer' || e.role === 'swat') && i >= 36) {
         this.scene.remove(e.group);
         this.npcs.splice(i, 1);
       } else {
         e.state = 'patrol';
         e.hp = e.maxHp;
         e.pelvis.rotation.set(0, 0, 0);
-        e.pelvis.position.set(0, 0.9, 0);
+        e.pelvis.position.set(0, 0.92, 0);
         e.group.visible = true;
       }
     }
@@ -986,25 +1024,26 @@ export class SandboxEngine {
     this.resetPlayerState();
 
     if (preset === 'stunt') {
-      // Teleport straight to Port Rooftop overlooking Stunt Track (Exact scene from Image 4!)
-      this.teleportTo('port_roof');
-      this.selectWeapon('fists', true);
+      this.teleportTo('airport');
+      this.selectWeapon('katana', true);
       this.mode = 'playing';
-      this.showBanner('ROOFTOP PARKOUR & GRAND STUNT CIRCUIT', '#facc15', 3.0);
+      this.showBanner('LAX RUNWAY & MOJAVE MEGA STUNT AUTODROME', '#facc15', 3.0);
     } else if (preset === 'pursuit') {
+      this.teleportTo('downtown');
       this.setTimeOfDay('night');
       this.mode = 'playing';
-      const car = this.spawnVehicleNearPlayer('hypercar', 0xd91e2a);
+      const car = this.spawnVehicleNearPlayer('supra', 0xd91e2a);
       this.enterVehicleEntity(car);
       this.setWantedLevel(4);
       this.showBanner('LAPD NIGHT PURSUIT — EVADE OR FIGHT!', '#ef4444', 3.2);
     } else if (preset === 'builder') {
+      this.teleportTo('downtown');
       this.mode = 'playing';
       this.toggleEditorMode();
       this.showBanner('SANDBOX MAP BUILDER — PLACE RAMPS & SKY-TRACKS', '#38bdf8', 3.2);
     } else {
       this.mode = 'playing';
-      this.showBanner('LOS ANGELES CRIMES — FREE ROAM', '#f8fafc', 2.8);
+      this.showBanner('LAC LUXURY GARAGE — PICK A RIDE OR ROAM LA!', '#f8fafc', 3.0);
     }
     this.emitHud();
   }
@@ -1029,7 +1068,7 @@ export class SandboxEngine {
     this.resetPlayerState();
     this.mode = 'playing';
     if (this.editorPreviewGroup) this.editorPreviewGroup.visible = false;
-    this.showBanner('RESPAWNED IN LOS ANGELES', '#f8fafc', 2.2);
+    this.showBanner('RESPAWNED AT LAC SHOWROOM GARAGE', '#f8fafc', 2.2);
     this.emitHud();
   }
 
@@ -1045,7 +1084,7 @@ export class SandboxEngine {
     this.cameraView = order[(order.indexOf(this.cameraView) + 1) % order.length];
     const labels: Record<CameraViewMode, string> = {
       third: 'CAMERA: 3RD PERSON',
-      close: 'CAMERA: ACTION CLOSE',
+      close: 'CAMERA: OVER-SHOULDER CLOSE',
       first: 'CAMERA: FIRST PERSON / HOOD',
     };
     this.showBanner(labels[this.cameraView], '#e2e8f0', 1.4);
@@ -1076,11 +1115,7 @@ export class SandboxEngine {
   public toggleMoonGravity(): void {
     this.audio.playUiClick();
     this.moonGravity = !this.moonGravity;
-    this.showBanner(
-      `MOON GRAVITY: ${this.moonGravity ? 'ON' : 'OFF'}`,
-      '#38bdf8',
-      1.6
-    );
+    this.showBanner(`MOON GRAVITY: ${this.moonGravity ? 'ON' : 'OFF'}`, '#38bdf8', 1.6);
     this.emitHud();
   }
 
@@ -1125,9 +1160,6 @@ export class SandboxEngine {
   public selectWeapon(w: WeaponId, silent = false): void {
     this.player.weaponId = w;
     this.player.reloading = false;
-    if (!WEAPONS[w].hasScope) {
-      // Keep over-shoulder ADS only if right mouse held, disable sniper scope
-    }
     Object.entries(this.playerRig.weaponMeshes).forEach(([id, mesh]) => {
       mesh.visible = id === w;
     });
@@ -1141,8 +1173,8 @@ export class SandboxEngine {
     this.audio.playUiClick();
     const fwdX = -Math.sin(this.camYaw);
     const fwdZ = -Math.cos(this.camYaw);
-    const sx = THREE.MathUtils.clamp(this.player.x + fwdX * 5.8, -WORLD_BOUND, WORLD_BOUND);
-    const sz = THREE.MathUtils.clamp(this.player.z + fwdZ * 5.8, -WORLD_BOUND, WORLD_BOUND);
+    const sx = THREE.MathUtils.clamp(this.player.x + fwdX * 6.0, -WORLD_BOUND, WORLD_BOUND);
+    const sz = THREE.MathUtils.clamp(this.player.z + fwdZ * 6.0, -WORLD_BOUND, WORLD_BOUND);
     const v = this.spawnVehicle(kind, sx, sz, this.camYaw + Math.PI, 'parked', customColor);
     v.y = Math.max(0.05, this.player.y);
     v.group.position.set(v.x, v.y, v.z);
@@ -1152,22 +1184,71 @@ export class SandboxEngine {
     return v;
   }
 
-  public teleportTo(
-    dest: 'downtown' | 'usbank' | 'port_roof' | 'stunt_track' | 'beach' | 'spawn'
-  ): void {
+  public teleportTo(dest: TeleportDestination): void {
     this.audio.playUiClick();
     if (this.player.inVehicleId !== null) {
       this.handleEnterOrExitVehicle();
     }
     const coords: Record<
-      typeof dest,
+      TeleportDestination,
       { x: number; y: number; z: number; camYaw: number; label: string }
     > = {
-      downtown: { x: -16, y: 0.2, z: 32, camYaw: 0, label: 'DOWNTOWN PERSHING PLAZA' },
-      usbank: { x: 35, y: 119.0, z: -26, camYaw: Math.PI, label: 'US BANK TOWER HELIPAD (118M)' },
-      port_roof: { x: 241, y: 16.2, z: 166, camYaw: -Math.PI * 0.5, label: 'PORT ROOFTOP DROP' },
-      stunt_track: { x: 345, y: 0.2, z: 155, camYaw: 0, label: 'GRAND STUNT CIRCUIT' },
-      beach: { x: -286, y: 0.2, z: 18, camYaw: Math.PI * 0.5, label: 'SANTA MONICA OCEAN AVE' },
+      garage: {
+        x: -64,
+        y: 0.06,
+        z: 58,
+        camYaw: -Math.PI * 0.42,
+        label: 'LAC LUXURY SHOWROOM GARAGE',
+      },
+      downtown: {
+        x: -8,
+        y: 0.04,
+        z: 36,
+        camYaw: 0,
+        label: 'DOWNTOWN CENTRAL BOULEVARD',
+      },
+      usbank: {
+        x: 70,
+        y: 158.2,
+        z: -58,
+        camYaw: Math.PI,
+        label: 'US BANK TOWER HELIPAD (158M)',
+      },
+      airport: {
+        x: 1205,
+        y: 0.06,
+        z: -180,
+        camYaw: -Math.PI * 0.5,
+        label: 'LAX 1.6KM JET RUNWAY',
+      },
+      port_roof: {
+        x: 474,
+        y: 16.9,
+        z: 490,
+        camYaw: -Math.PI * 0.5,
+        label: 'SAN PEDRO CONTAINER PORT ROOF',
+      },
+      stunt_track: {
+        x: 1130,
+        y: 0.08,
+        z: 175,
+        camYaw: 0,
+        label: 'MOJAVE GRAND STUNT AUTODROME',
+      },
+      observatory: {
+        x: 0,
+        y: 6.1,
+        z: -1158,
+        camYaw: Math.PI,
+        label: 'VINEWOOD HILLS OBSERVATORY',
+      },
+      beach: {
+        x: -1568,
+        y: 0.06,
+        z: 18,
+        camYaw: Math.PI * 0.5,
+        label: 'SANTA MONICA OCEAN PIER',
+      },
       spawn: {
         x: this.customSpawn.x,
         y: this.customSpawn.y,
@@ -1183,8 +1264,10 @@ export class SandboxEngine {
     this.player.vx = 0;
     this.player.vy = 0;
     this.player.vz = 0;
+    this.player.ragdollTimer = 0;
     this.camYaw = c.camYaw;
     this.player.yaw = c.camYaw + Math.PI;
+    this.player.prevYaw = this.player.yaw;
     this.playerRig.group.position.set(c.x, c.y, c.z);
     this.playerRig.group.rotation.y = this.player.yaw;
     this.showBanner(c.label, '#38bdf8', 2.2);
@@ -1197,7 +1280,7 @@ export class SandboxEngine {
 
     this.chatMessages.push({
       id: this.nextChatId++,
-      sender: 'YOU',
+      sender: 'PEWDS',
       text: trimmed,
       color: '#f8fafc',
     });
@@ -1206,25 +1289,38 @@ export class SandboxEngine {
     let reply: string | null = null;
 
     if (cmd === '/help' || cmd === 'help') {
-      reply = 'Codes: /agera /supra /bike /police /sniper /rpg /day /sunset /night /god /moon /clear /5star';
-    } else if (cmd.includes('agera') || cmd.includes('hyper') || cmd === '19991') {
-      this.spawnVehicleNearPlayer('hypercar', 0xd91e2a);
-      reply = 'Spawned Agera RS Hypercar!';
-    } else if (cmd.includes('supra') || cmd === '19992') {
-      this.spawnVehicleNearPlayer('supra', 0xc8232c);
+      reply =
+        'Codes: /agera /supra /bike /van /katana /sniper /rpg /airport /garage /day /sunset /night /god /moon /clear /5star';
+    } else if (cmd.includes('agera') || cmd.includes('hyper')) {
+      this.spawnVehicleNearPlayer('hypercar', 0x2563eb);
+      reply = 'Spawned Cobalt Agera RS Hypercar!';
+    } else if (cmd.includes('supra')) {
+      this.spawnVehicleNearPlayer('supra', 0xd91e2a);
       reply = 'Spawned Supra MK4 GT!';
-    } else if (cmd.includes('bike') || cmd.includes('moto') || cmd === '19993') {
+    } else if (cmd.includes('bike') || cmd.includes('moto')) {
       this.spawnVehicleNearPlayer('sportbike', 0xdc1f26);
       reply = 'Spawned 1000RR Superbike!';
+    } else if (cmd.includes('van')) {
+      this.spawnVehicleNearPlayer('van', 0x4f6d9a);
+      reply = 'Spawned LAC Executive Van!';
     } else if (cmd.includes('police') || cmd.includes('lapd')) {
       this.spawnVehicleNearPlayer('police');
       reply = 'Spawned LAPD Interceptor SUV!';
+    } else if (cmd.includes('katana') || cmd.includes('blade')) {
+      this.equipWeaponAndRefill('katana');
+      reply = 'Equipped Crimson Katana!';
     } else if (cmd.includes('sniper')) {
       this.equipWeaponAndRefill('sniper');
-      reply = 'Equipped AWM Sniper Rifle (Tap Crosshair to Scope)!';
+      reply = 'Equipped AWM Sniper Rifle!';
     } else if (cmd.includes('rpg')) {
       this.equipWeaponAndRefill('rpg');
       reply = 'Equipped RPG-7 Launcher!';
+    } else if (cmd.includes('airport') || cmd.includes('lax')) {
+      this.teleportTo('airport');
+      reply = 'Teleported to LAX 1.6km Runway!';
+    } else if (cmd.includes('garage')) {
+      this.teleportTo('garage');
+      reply = 'Teleported to LAC Luxury Showroom Garage!';
     } else if (cmd === '/day') {
       this.setTimeOfDay('day');
       reply = 'Time set to Sunny LA Day.';
@@ -1234,7 +1330,7 @@ export class SandboxEngine {
     } else if (cmd === '/night') {
       this.setTimeOfDay('night');
       reply = 'Time set to Los Angeles Night.';
-    } else if (cmd === '/god' || cmd === '1999') {
+    } else if (cmd === '/god') {
       this.toggleInvincible();
       reply = `Invincibility ${this.invincible ? 'ENABLED' : 'DISABLED'}.`;
     } else if (cmd === '/moon') {
@@ -1262,7 +1358,7 @@ export class SandboxEngine {
     this.emitHud();
   }
 
-  // ================= LAC SANDBOX MAP BUILDER (IMAGE 1!) =================
+  // ================= LAC SANDBOX MAP BUILDER =================
   public toggleEditorMode(): void {
     this.audio.playUiClick();
     if (this.mode === 'editor') {
@@ -1305,7 +1401,7 @@ export class SandboxEngine {
     this.editorState.elevationOffset = THREE.MathUtils.clamp(
       this.editorState.elevationOffset + delta,
       0,
-      140
+      180
     );
     this.emitHud();
   }
@@ -1319,8 +1415,7 @@ export class SandboxEngine {
   public editorCycleSnapGrid(): void {
     this.audio.playUiClick();
     const cycle = [0, 1, 4];
-    const next = cycle[(cycle.indexOf(this.editorState.snapGrid) + 1) % cycle.length];
-    this.editorState.snapGrid = next;
+    this.editorState.snapGrid = cycle[(cycle.indexOf(this.editorState.snapGrid) + 1) % cycle.length];
     this.emitHud();
   }
 
@@ -1381,9 +1476,7 @@ export class SandboxEngine {
         : this.placedProps.length - 1;
     const removeIdx = idx >= 0 ? idx : this.placedProps.length - 1;
     const [removed] = this.placedProps.splice(removeIdx, 1);
-    if (removed) {
-      this.scene.remove(removed.mesh);
-    }
+    if (removed) this.scene.remove(removed.mesh);
     this.editorState.selectedPlacedId =
       this.placedProps.length > 0 ? this.placedProps[this.placedProps.length - 1].id : null;
     this.emitHud();
@@ -1411,7 +1504,7 @@ export class SandboxEngine {
     this.emitHud();
   }
 
-  // ================= INPUT & LOOP =================
+  // ================= INPUT & MAIN LOOP =================
   public setVirtualInput(patch: Partial<VirtualInput>): void {
     Object.assign(this.virtualInput, patch);
   }
@@ -1470,13 +1563,9 @@ export class SandboxEngine {
       this.camera.aspect = w / h;
       this.camera.updateProjectionMatrix();
       this.renderer.setSize(w, h);
-      if (this.composer) {
-        this.composer.setSize(w, h);
-      }
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
-      // Ignore shortcuts while typing in chat input
       const activeTag = document.activeElement?.tagName;
       if (activeTag === 'INPUT' || activeTag === 'TEXTAREA') return;
 
@@ -1499,11 +1588,12 @@ export class SandboxEngine {
 
       if (this.mode === 'playing') {
         if (e.code === 'Digit1') this.selectWeapon('fists');
-        if (e.code === 'Digit2') this.selectWeapon('pistol');
-        if (e.code === 'Digit3') this.selectWeapon('rifle');
-        if (e.code === 'Digit4') this.selectWeapon('sniper');
-        if (e.code === 'Digit5') this.selectWeapon('shotgun');
-        if (e.code === 'Digit6') this.selectWeapon('rpg');
+        if (e.code === 'Digit2') this.selectWeapon('katana');
+        if (e.code === 'Digit3') this.selectWeapon('pistol');
+        if (e.code === 'Digit4') this.selectWeapon('rifle');
+        if (e.code === 'Digit5') this.selectWeapon('sniper');
+        if (e.code === 'Digit6') this.selectWeapon('shotgun');
+        if (e.code === 'Digit7') this.selectWeapon('rpg');
         if (e.code === 'KeyV') this.cycleCameraView();
         if (e.code === 'KeyB') this.toggleEditorMode();
       } else if (this.mode === 'editor') {
@@ -1570,7 +1660,7 @@ export class SandboxEngine {
         this.camYaw -= e.movementX * sens;
         this.camPitch = THREE.MathUtils.clamp(
           this.camPitch + e.movementY * sens * 0.82,
-          -0.55,
+          -0.6,
           0.95
         );
       } else if (this.mouseRightDown || this.mode === 'editor') {
@@ -1581,11 +1671,7 @@ export class SandboxEngine {
         this.lastMouseY = e.clientY;
         if (Math.abs(dx) < 80 && Math.abs(dy) < 80) {
           this.camYaw -= dx * 0.004;
-          this.camPitch = THREE.MathUtils.clamp(
-            this.camPitch + dy * 0.0032,
-            -0.55,
-            0.95
-          );
+          this.camPitch = THREE.MathUtils.clamp(this.camPitch + dy * 0.0032, -0.6, 0.95);
         }
       }
     };
@@ -1639,11 +1725,11 @@ export class SandboxEngine {
       const dt = this.slowMo && this.mode === 'playing' ? rawDt * 0.42 : rawDt;
       this.step(dt);
 
-      if (this.composer) {
-        this.composer.render();
-      } else {
-        this.renderer.render(this.scene, this.camera);
-      }
+      // Keep sky dome & starfield centered around camera so player never reaches sky boundary!
+      this.skyDome.position.set(this.camera.position.x, 0, this.camera.position.z);
+      this.starField.position.set(this.camera.position.x, 0, this.camera.position.z);
+
+      this.renderer.render(this.scene, this.camera);
 
       if (this.isSoftwareGl) {
         afterDraw(tick);
@@ -1661,18 +1747,17 @@ export class SandboxEngine {
 
   private step(dt: number): void {
     this.elapsedTime += dt;
-    // Animate ocean water waves
-    this.textures.waterBump.offset.x = (this.elapsedTime * 0.03) % 1;
-    this.textures.waterBump.offset.y = (this.elapsedTime * 0.02) % 1;
+    this.textures.waterWave.offset.x = (this.elapsedTime * 0.03) % 1;
+    this.textures.waterWave.offset.y = (this.elapsedTime * 0.02) % 1;
 
     if (this.mode === 'title') {
       this.updateVehicles(dt, false);
       this.particles.update(dt);
-      const ang = this.elapsedTime * 0.11;
-      const cx = -15 + Math.sin(ang) * 62;
-      const cz = 18 + Math.cos(ang) * 62;
-      this.camera.position.set(cx, 22 + Math.sin(ang * 1.5) * 4, cz);
-      this.camera.lookAt(12, 24, -22); // Orbiting view framing US Bank Tower & Downtown LA!
+      const ang = this.elapsedTime * 0.1;
+      const cx = Math.sin(ang) * 145;
+      const cz = 60 + Math.cos(ang) * 145;
+      this.camera.position.set(cx, 48 + Math.sin(ang * 1.5) * 8, cz);
+      this.camera.lookAt(10, 42, -55);
       this.audio.updateContinuous({
         active: false,
         inVehicle: false,
@@ -1700,19 +1785,17 @@ export class SandboxEngine {
       return;
     }
 
-    // Consume touch drag look deltas
     if (this.virtualInput.lookDeltaX !== 0 || this.virtualInput.lookDeltaY !== 0) {
       this.camYaw -= this.virtualInput.lookDeltaX * 0.0048;
       this.camPitch = THREE.MathUtils.clamp(
         this.camPitch + this.virtualInput.lookDeltaY * 0.0038,
-        -0.55,
+        -0.6,
         0.95
       );
       this.virtualInput.lookDeltaX = 0;
       this.virtualInput.lookDeltaY = 0;
     }
 
-    // Sandbox Map Builder Free-Fly Step (Image 1!)
     if (this.mode === 'editor') {
       this.stepEditorMode(dt);
       this.hudEmitTimer += dt;
@@ -1730,7 +1813,6 @@ export class SandboxEngine {
       return;
     }
 
-    // Edge-triggered actions
     const enterDown = this.keys.has('KeyE') || this.keys.has('KeyF');
     const enterJust = (enterDown && !this.prevEnterKey) || this.virtualInput.enterExitPressed;
     this.prevEnterKey = enterDown;
@@ -1825,7 +1907,7 @@ export class SandboxEngine {
 
   private stepEditorMode(dt: number): void {
     const axes = this.getMoveAxes();
-    const flySpd = this.keys.has('ShiftLeft') ? 46 : 26;
+    const flySpd = this.keys.has('ShiftLeft') ? 62 : 32;
     const fwdX = -Math.sin(this.camYaw);
     const fwdZ = -Math.cos(this.camYaw);
     const rightX = Math.cos(this.camYaw);
@@ -1833,12 +1915,11 @@ export class SandboxEngine {
 
     this.editorCamPos.x += (fwdX * axes.y + rightX * axes.x) * flySpd * dt;
     this.editorCamPos.z += (fwdZ * axes.y + rightZ * axes.x) * flySpd * dt;
-    if (this.keys.has('KeyE')) this.editorCamPos.y += 18 * dt;
-    if (this.keys.has('KeyQ')) this.editorCamPos.y = Math.max(2, this.editorCamPos.y - 18 * dt);
+    if (this.keys.has('KeyE')) this.editorCamPos.y += 22 * dt;
+    if (this.keys.has('KeyQ')) this.editorCamPos.y = Math.max(2, this.editorCamPos.y - 22 * dt);
     this.editorCamPos.x = THREE.MathUtils.clamp(this.editorCamPos.x, -WORLD_BOUND, WORLD_BOUND);
     this.editorCamPos.z = THREE.MathUtils.clamp(this.editorCamPos.z, -WORLD_BOUND, WORLD_BOUND);
 
-    // Compute placement point 20m ahead of editor camera
     let tx = this.editorCamPos.x + fwdX * 20;
     let tz = this.editorCamPos.z + fwdZ * 20;
     const snap = this.editorState.snapGrid;
@@ -1852,7 +1933,7 @@ export class SandboxEngine {
       this.editorCamPos.y,
       this.ramps,
       this.decks,
-      this.buildings,
+      this.spatialGrid,
       []
     );
     const ty = Math.max(baseGround, this.editorState.elevationOffset);
@@ -1906,11 +1987,12 @@ export class SandboxEngine {
   private enterVehicleEntity(car: VehicleEntity): void {
     this.player.inVehicleId = car.id;
     this.player.adsActive = false;
+    this.setPhoneOpen(false);
     car.occupiedByPlayer = true;
     car.aiRole = 'parked';
     this.playerRig.group.visible = false;
     if (car.bikeRiderGroup) {
-      car.bikeRiderGroup.visible = true; // Show leaning rider in white helmet on Superbike (Image 8!)
+      car.bikeRiderGroup.visible = true;
     }
     this.audio.playCarDoor();
     this.showBanner(car.spec.label.toUpperCase(), '#f8fafc', 1.5);
@@ -1931,7 +2013,7 @@ export class SandboxEngine {
         const sideZ = -Math.sin(car.yaw) * -sideDist;
         this.player.x = car.x + sideX;
         this.player.z = car.z + sideZ;
-        this.player.y = Math.max(0.2, car.y);
+        this.player.y = Math.max(0.06, car.y);
         this.player.vx = car.vx * 0.2;
         this.player.vz = car.vz * 0.2;
         this.player.vy = 0;
@@ -1944,7 +2026,7 @@ export class SandboxEngine {
       return;
     }
 
-    const nearest = this.findNearestVehicle(5.2);
+    const nearest = this.findNearestVehicle(5.4);
     if (nearest) {
       this.enterVehicleEntity(nearest);
     }
@@ -1968,7 +2050,69 @@ export class SandboxEngine {
     return best;
   }
 
+  // ============================================================================
+  // ACTIVE HUMAN PHYSICS, MOMENTUM LEANING & 15-JOINT BIOMECHANICAL ANIMATION!
+  // ============================================================================
   private updatePlayerOnFoot(dt: number): void {
+    const grav = this.moonGravity ? 9.2 : 24.5;
+
+    // Handle Active Player Ragdoll Knockdown if hit by a vehicle or blast!
+    if (this.player.ragdollTimer > 0) {
+      this.player.ragdollTimer -= dt;
+      this.player.vx = THREE.MathUtils.damp(this.player.vx, 0, 3.2, dt);
+      this.player.vz = THREE.MathUtils.damp(this.player.vz, 0, 3.2, dt);
+      this.player.vy -= grav * dt;
+      this.player.x = THREE.MathUtils.clamp(
+        this.player.x + this.player.vx * dt,
+        -WORLD_BOUND,
+        WORLD_BOUND
+      );
+      this.player.z = THREE.MathUtils.clamp(
+        this.player.z + this.player.vz * dt,
+        -WORLD_BOUND,
+        WORLD_BOUND
+      );
+      this.player.y += this.player.vy * dt;
+      this.resolveBuildingCollision(this.player, 0.52, this.player.y);
+
+      const gY = getSurfaceHeightAt(
+        this.player.x,
+        this.player.z,
+        this.player.y,
+        this.ramps,
+        this.decks,
+        this.spatialGrid,
+        this.placedProps
+      );
+      if (this.player.y <= gY) {
+        this.player.y = gY;
+        this.player.vy = Math.abs(this.player.vy) > 4 ? -this.player.vy * 0.28 : 0;
+      }
+
+      // Ragdoll Tumble Pose
+      this.playerRig.pelvis.position.y = THREE.MathUtils.damp(
+        this.playerRig.pelvis.position.y,
+        0.24,
+        12,
+        dt
+      );
+      this.playerRig.pelvis.rotation.x = THREE.MathUtils.damp(
+        this.playerRig.pelvis.rotation.x,
+        -Math.PI * 0.46,
+        12,
+        dt
+      );
+      this.playerRig.leftArm.rotation.set(-0.8, 0, 0.85);
+      this.playerRig.rightArm.rotation.set(-0.9, 0, -0.85);
+      this.playerRig.leftLeg.rotation.set(0.2, 0, 0.25);
+      this.playerRig.rightLeg.rotation.set(-0.15, 0, -0.25);
+      this.playerRig.group.position.set(this.player.x, this.player.y, this.player.z);
+      if (this.player.ragdollTimer <= 0) {
+        this.player.landingSquat = 0.26; // Push up from ground squat!
+      }
+      return;
+    }
+
     const axes = this.getMoveAxes();
     const sprinting =
       (this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') || this.virtualInput.sprinting) &&
@@ -1996,10 +2140,21 @@ export class SandboxEngine {
       wishZ /= wishLen;
     }
 
-    const moveSpeed = this.player.adsActive ? 4.4 : sprinting ? 14.2 : 8.6;
-    const accel = this.player.grounded ? 15 : 5.5;
+    const moveSpeed = this.player.adsActive ? 4.4 : sprinting ? 14.5 : 8.6;
+    const prevVx = this.player.vx;
+    const prevVz = this.player.vz;
+    const accel = this.player.grounded ? 14.5 : 5.5;
     this.player.vx = THREE.MathUtils.damp(this.player.vx, wishX * moveSpeed, accel, dt);
     this.player.vz = THREE.MathUtils.damp(this.player.vz, wishZ * moveSpeed, accel, dt);
+
+    // Compute forward acceleration impulse for realistic upper-body inertia lean!
+    const fwdCharX = Math.sin(this.player.yaw);
+    const fwdCharZ = Math.cos(this.player.yaw);
+    const dvFwd =
+      ((this.player.vx - prevVx) * fwdCharX + (this.player.vz - prevVz) * fwdCharZ) /
+      Math.max(0.008, dt);
+    const targetAccelLean = THREE.MathUtils.clamp(dvFwd * 0.008, -0.14, 0.18);
+    this.player.accelLean = THREE.MathUtils.damp(this.player.accelLean, targetAccelLean, 9, dt);
 
     if (this.player.jumpBuffer > 0 && this.player.coyoteTimer > 0) {
       this.player.vy = this.moonGravity ? 17.5 : 9.8;
@@ -2009,14 +2164,20 @@ export class SandboxEngine {
       this.player.handsUp = false;
     }
 
-    const grav = this.moonGravity ? 9.2 : 24.5;
+    const prevVy = this.player.vy;
     this.player.vy -= grav * dt;
-    this.player.x += this.player.vx * dt;
-    this.player.z += this.player.vz * dt;
+    this.player.x = THREE.MathUtils.clamp(
+      this.player.x + this.player.vx * dt,
+      -WORLD_BOUND,
+      WORLD_BOUND
+    );
+    this.player.z = THREE.MathUtils.clamp(
+      this.player.z + this.player.vz * dt,
+      -WORLD_BOUND,
+      WORLD_BOUND
+    );
     this.player.y += this.player.vy * dt;
 
-    this.player.x = THREE.MathUtils.clamp(this.player.x, -WORLD_BOUND, WORLD_BOUND);
-    this.player.z = THREE.MathUtils.clamp(this.player.z, -WORLD_BOUND, WORLD_BOUND);
     this.resolveBuildingCollision(this.player, 0.52, this.player.y);
 
     const groundY = getSurfaceHeightAt(
@@ -2025,14 +2186,20 @@ export class SandboxEngine {
       this.player.y,
       this.ramps,
       this.decks,
-      this.buildings,
+      this.spatialGrid,
       this.placedProps
     );
 
     if (this.player.y <= groundY) {
-      // Fall damage if dropping from huge skyscraper unless invincible or moon gravity!
-      if (!this.player.grounded && this.player.vy < -28 && !this.invincible && !this.moonGravity) {
-        this.damagePlayer(Math.min(65, (Math.abs(this.player.vy) - 26) * 2.4));
+      if (!this.player.grounded) {
+        // Spring-Damper Knee & Spine Landing Impact Squat!
+        const impactSpd = Math.abs(prevVy);
+        if (impactSpd > 3.5) {
+          this.player.landingSquat = Math.min(0.32, impactSpd * 0.018);
+        }
+        if (prevVy < -30 && !this.invincible && !this.moonGravity) {
+          this.damagePlayer(Math.min(65, (Math.abs(prevVy) - 28) * 2.2));
+        }
       }
       this.player.y = groundY;
       this.player.vy = 0;
@@ -2041,7 +2208,8 @@ export class SandboxEngine {
       this.player.grounded = false;
     }
 
-    // Reloading & Firing
+    this.player.landingSquat = THREE.MathUtils.damp(this.player.landingSquat, 0, 11, dt);
+
     if (this.player.reloading) {
       this.player.reloadTimer -= dt;
       if (this.player.reloadTimer <= 0) {
@@ -2056,8 +2224,9 @@ export class SandboxEngine {
 
     this.player.fireCooldown = Math.max(0, this.player.fireCooldown - dt);
     this.player.recoilTimer = Math.max(0, this.player.recoilTimer - dt * 6);
-    this.player.punchPhase = Math.max(0, this.player.punchPhase - dt * 5);
+    this.player.punchPhase = Math.max(0, this.player.punchPhase - dt * 5.2);
 
+    this.player.prevYaw = this.player.yaw;
     const firing = this.mouseFiring || this.virtualInput.firing;
     if (firing) {
       this.player.handsUp = false;
@@ -2072,110 +2241,204 @@ export class SandboxEngine {
       let diff = targetYaw - this.player.yaw;
       while (diff > Math.PI) diff -= Math.PI * 2;
       while (diff < -Math.PI) diff += Math.PI * 2;
-      this.player.yaw += diff * Math.min(1, 13 * dt);
+      this.player.yaw += diff * Math.min(1, 12.5 * dt);
     }
 
-    // Animate Articulated Realistic Human Skeleton!
+    // Compute Angular Turn Rate for Lateral Banking Physics!
+    let yawDelta = this.player.yaw - this.player.prevYaw;
+    while (yawDelta > Math.PI) yawDelta -= Math.PI * 2;
+    while (yawDelta < -Math.PI) yawDelta += Math.PI * 2;
+    const yawRate = yawDelta / Math.max(0.008, dt);
+    const horizSpd = Math.hypot(this.player.vx, this.player.vz);
+    const targetTurnLean = THREE.MathUtils.clamp(-yawRate * horizSpd * 0.0055, -0.24, 0.24);
+    this.player.turnLean = THREE.MathUtils.damp(this.player.turnLean, targetTurnLean, 10, dt);
+
     this.animatePlayerRig(dt, sprinting, firing);
   }
 
   private animatePlayerRig(dt: number, sprinting: boolean, firing: boolean): void {
     const horizSpd = Math.hypot(this.player.vx, this.player.vz);
     const airborne = !this.player.grounded && Math.abs(this.player.vy) > 1.8;
-    const isMelee = this.player.weaponId === 'fists';
+    const isMelee = WEAPONS[this.player.weaponId].isMelee;
+    const isKatana = this.player.weaponId === 'katana';
     const isTwoHand =
       this.player.weaponId === 'rifle' ||
       this.player.weaponId === 'sniper' ||
       this.player.weaponId === 'shotgun' ||
       this.player.weaponId === 'rpg';
 
-    if (horizSpd > 0.45 && this.player.grounded) {
-      this.player.walkPhase += dt * horizSpd * 1.45;
-    } else {
-      this.player.walkPhase = THREE.MathUtils.damp(this.player.walkPhase, 0, 8, dt);
+    if (horizSpd > 0.4 && this.player.grounded) {
+      this.player.walkPhase += dt * horizSpd * 1.48;
     }
 
-    const stride = Math.sin(this.player.walkPhase);
-    const amp = Math.min(0.85, horizSpd * 0.065);
+    const phase = this.player.walkPhase;
+    const stride = Math.sin(phase);
+    const cosStride = Math.cos(phase);
+    const amp = this.player.grounded ? Math.min(0.88, horizSpd * 0.068) : 0;
+    const breath = Math.sin(this.elapsedTime * 2.4) * 0.014;
+    const squat = this.player.landingSquat;
+
+    // Reset ragdoll pelvis rotation smoothly
+    this.playerRig.pelvis.rotation.x = THREE.MathUtils.damp(
+      this.playerRig.pelvis.rotation.x,
+      0,
+      14,
+      dt
+    );
+    this.playerRig.pelvis.rotation.z = this.player.turnLean * 0.65;
+
+    // Head Look-At Tracking (PewDiePie naturally looks where camera faces!)
+    let lookDiff = this.camYaw + Math.PI - this.player.yaw;
+    while (lookDiff > Math.PI) lookDiff -= Math.PI * 2;
+    while (lookDiff < -Math.PI) lookDiff += Math.PI * 2;
+    const clampedHeadYaw = THREE.MathUtils.clamp(lookDiff * 0.55, -0.95, 0.95);
+    const clampedHeadPitch = this.player.phoneOpen
+      ? 0.36
+      : THREE.MathUtils.clamp(this.camPitch * 0.45, -0.45, 0.5);
+    this.playerRig.neck.rotation.y = THREE.MathUtils.damp(
+      this.playerRig.neck.rotation.y,
+      clampedHeadYaw * 0.4,
+      12,
+      dt
+    );
+    this.playerRig.head.rotation.y = THREE.MathUtils.damp(
+      this.playerRig.head.rotation.y,
+      clampedHeadYaw * 0.6,
+      12,
+      dt
+    );
+    this.playerRig.head.rotation.x = THREE.MathUtils.damp(
+      this.playerRig.head.rotation.x,
+      clampedHeadPitch,
+      12,
+      dt
+    );
 
     if (airborne) {
-      // Iconic LAC Rooftop Skyfall / Jump Arms-Up Pose (Exact match to Image 4!)
-      this.playerRig.torso.rotation.x = THREE.MathUtils.damp(
-        this.playerRig.torso.rotation.x,
-        0.12,
-        10,
-        dt
-      );
-      this.playerRig.leftArm.rotation.set(-2.65, 0, 0.24);
-      this.playerRig.leftForearm.rotation.set(-0.35, 0, 0);
-      this.playerRig.rightArm.rotation.set(-2.65, 0, -0.24);
-      this.playerRig.rightForearm.rotation.set(-0.35, 0, 0);
+      // Dynamic Mid-Air Parkour / Freefall Pose with Bent Knees & Balanced Arms
+      const riseFactor = THREE.MathUtils.clamp(this.player.vy * 0.04, -0.3, 0.3);
+      this.playerRig.pelvis.position.y = 0.92;
+      this.playerRig.pelvis.rotation.y = 0;
+      this.playerRig.lowerSpine.rotation.set(0.08 - riseFactor * 0.3, 0, 0);
+      this.playerRig.torso.rotation.set(0.1 - riseFactor * 0.3, 0, this.player.turnLean * 0.4);
 
-      this.playerRig.leftLeg.rotation.x = -0.22;
-      this.playerRig.leftShin.rotation.x = 0.42;
-      this.playerRig.rightLeg.rotation.x = 0.14;
-      this.playerRig.rightShin.rotation.x = 0.35;
+      this.playerRig.leftArm.rotation.set(-2.15 + riseFactor, 0, 0.34);
+      this.playerRig.leftForearm.rotation.set(-0.48, 0, 0);
+      this.playerRig.rightArm.rotation.set(-2.15 + riseFactor, 0, -0.34);
+      this.playerRig.rightForearm.rotation.set(-0.48, 0, 0);
+
+      this.playerRig.leftLeg.rotation.set(-0.42, 0, 0.04);
+      this.playerRig.leftShin.rotation.set(0.75, 0, 0);
+      this.playerRig.leftFoot.rotation.set(0.22, 0, 0);
+      this.playerRig.rightLeg.rotation.set(0.12, 0, -0.04);
+      this.playerRig.rightShin.rotation.set(0.55, 0, 0);
+      this.playerRig.rightFoot.rotation.set(0.25, 0, 0);
     } else {
-      // Athletic forward sprint lean
-      const targetLean = sprinting && horizSpd > 6 ? 0.18 : 0.02;
-      this.playerRig.torso.rotation.x = THREE.MathUtils.damp(
-        this.playerRig.torso.rotation.x,
-        targetLean,
-        10,
-        dt
+      // Grounded Biomechanical Gait + Spine Counter-Twist + Landing Compression Squat!
+      const sprintLean = sprinting && horizSpd > 6 ? 0.16 : 0.02;
+      const spineTwist = -stride * amp * 0.14;
+
+      this.playerRig.pelvis.position.y =
+        0.92 - squat * 0.38 + Math.abs(cosStride) * amp * 0.045;
+      this.playerRig.pelvis.rotation.y = -spineTwist * 0.8;
+
+      this.playerRig.lowerSpine.rotation.set(
+        (sprintLean + this.player.accelLean + squat * 0.45) * 0.45,
+        spineTwist * 0.7,
+        this.player.turnLean * 0.35
       );
-      this.playerRig.pelvis.position.y = 0.9 + Math.abs(stride) * amp * 0.045;
+      this.playerRig.torso.rotation.set(
+        (sprintLean + this.player.accelLean + squat * 0.35) * 0.55 + breath,
+        spineTwist,
+        this.player.turnLean * 0.45
+      );
 
-      // Realistic Hip + Knee bend cycle
-      this.playerRig.leftLeg.rotation.x = stride * amp;
-      this.playerRig.leftShin.rotation.x = Math.max(0, -stride * amp * 1.15);
-      this.playerRig.rightLeg.rotation.x = -stride * amp;
-      this.playerRig.rightShin.rotation.x = Math.max(0, stride * amp * 1.15);
+      // Natural 3-Segment Leg Gait (Hip swing -> Knee flexion heel kick -> Ankle roll!)
+      const lKnee = Math.max(0.06, (-cosStride * 0.55 + 0.45) * amp * 1.25) + squat * 1.15;
+      const rKnee = Math.max(0.06, (cosStride * 0.55 + 0.45) * amp * 1.25) + squat * 1.15;
+      this.playerRig.leftLeg.rotation.set(stride * amp - squat * 0.65, 0, 0.02);
+      this.playerRig.leftShin.rotation.set(lKnee, 0, 0);
+      this.playerRig.leftFoot.rotation.set(-stride * amp * 0.35 - squat * 0.4, 0, 0);
 
+      this.playerRig.rightLeg.rotation.set(-stride * amp - squat * 0.65, 0, -0.02);
+      this.playerRig.rightShin.rotation.set(rKnee, 0, 0);
+      this.playerRig.rightFoot.rotation.set(stride * amp * 0.35 - squat * 0.4, 0, 0);
+
+      // Upper-Body & Arm Poses (Hands Up, Katana Slash, Boxing, Gun ADS, Holding Phone, Natural Run)
       if (this.player.handsUp) {
-        this.playerRig.leftArm.rotation.set(-2.75, 0, 0.22);
-        this.playerRig.leftForearm.rotation.set(-0.25, 0, 0);
-        this.playerRig.rightArm.rotation.set(-2.75, 0, -0.22);
+        this.playerRig.leftArm.rotation.set(-2.7, 0, 0.24);
+        this.playerRig.leftForearm.rotation.set(-0.28, 0, 0);
+        this.playerRig.rightArm.rotation.set(-2.7, 0, -0.24);
+        this.playerRig.rightForearm.rotation.set(-0.28, 0, 0);
+      } else if (isKatana && this.player.punchPhase > 0) {
+        // Dynamic Diagonal Crimson Katana Slash!
+        const sw = 1 - this.player.punchPhase;
+        const dir = this.player.slashCombo % 2 === 0 ? 1 : -1;
+        this.playerRig.torso.rotation.y += dir * (0.45 - sw * 0.9);
+        this.playerRig.rightArm.rotation.set(-1.35 + sw * 0.5, dir * (0.6 - sw * 1.3), -0.35 * dir);
         this.playerRig.rightForearm.rotation.set(-0.25, 0, 0);
+        this.playerRig.leftArm.rotation.set(-0.7, 0, 0.3);
+        this.playerRig.leftForearm.rotation.set(-0.75, 0, 0);
       } else if (isMelee && this.player.punchPhase > 0) {
+        this.playerRig.torso.rotation.y += 0.28;
         this.playerRig.rightArm.rotation.set(-1.55, 0, -0.1);
-        this.playerRig.rightForearm.rotation.set(-0.2, 0, 0);
-        this.playerRig.leftArm.rotation.set(-1.1, 0, 0.2);
-        this.playerRig.leftForearm.rotation.set(-1.1, 0, 0);
+        this.playerRig.rightForearm.rotation.set(-0.18, 0, 0);
+        this.playerRig.leftArm.rotation.set(-1.05, 0, 0.18);
+        this.playerRig.leftForearm.rotation.set(-1.15, 0, 0);
       } else if ((firing || this.player.adsActive) && !isMelee) {
         const pitchAim = this.camPitch * 0.65 - this.player.recoilTimer * 0.22;
         this.playerRig.rightArm.rotation.set(-Math.PI * 0.48 + pitchAim, 0, 0);
         this.playerRig.rightForearm.rotation.set(-0.08, 0, 0);
         if (isTwoHand) {
-          this.playerRig.leftArm.rotation.set(-Math.PI * 0.44 + pitchAim, 0.38, 0);
-          this.playerRig.leftForearm.rotation.set(-0.45, 0, 0);
+          this.playerRig.leftArm.rotation.set(-Math.PI * 0.44 + pitchAim, 0.42, 0);
+          this.playerRig.leftForearm.rotation.set(-0.48, 0, 0);
         } else {
-          this.playerRig.leftArm.rotation.set(-stride * amp * 0.6, 0, 0.06);
-          this.playerRig.leftForearm.rotation.set(-0.3, 0, 0);
+          this.playerRig.leftArm.rotation.set(-stride * amp * 0.55, 0, 0.08);
+          this.playerRig.leftForearm.rotation.set(-0.35, 0, 0);
         }
       } else {
-        // Natural relaxed arm swing or carrying rifle at ready
-        this.playerRig.leftArm.rotation.set(-stride * amp * 0.75, 0, 0.06);
-        this.playerRig.leftForearm.rotation.set(-0.35 - Math.max(0, -stride * amp * 0.4), 0, 0);
-        if (isTwoHand) {
-          this.playerRig.rightArm.rotation.set(-0.55, -0.15, -0.06);
-          this.playerRig.rightForearm.rotation.set(-0.65, 0, 0);
+        // Left Arm: Either holding glowing LAC Smartphone (Screenshot 9!) or natural athletic arm swing!
+        if (this.player.phoneOpen) {
+          this.playerRig.leftArm.rotation.set(-0.78, 0.28, 0.12);
+          this.playerRig.leftForearm.rotation.set(-1.22, -0.35, 0);
         } else {
-          this.playerRig.rightArm.rotation.set(stride * amp * 0.75, 0, -0.06);
-          this.playerRig.rightForearm.rotation.set(-0.35 - Math.max(0, stride * amp * 0.4), 0, 0);
+          this.playerRig.leftArm.rotation.set(-stride * amp * 0.78, 0, 0.08);
+          this.playerRig.leftForearm.rotation.set(
+            -0.32 - Math.max(0, -stride * amp * 0.58),
+            0,
+            0
+          );
+        }
+
+        // Right Arm: Katana low ready, 2H rifle carry, or natural arm pump
+        if (isKatana) {
+          this.playerRig.rightArm.rotation.set(-0.32 + stride * amp * 0.35, 0, -0.18);
+          this.playerRig.rightForearm.rotation.set(-0.48, 0, 0);
+        } else if (isTwoHand) {
+          this.playerRig.rightArm.rotation.set(-0.55, -0.16, -0.06);
+          this.playerRig.rightForearm.rotation.set(-0.68, 0, 0);
+        } else {
+          this.playerRig.rightArm.rotation.set(stride * amp * 0.78, 0, -0.08);
+          this.playerRig.rightForearm.rotation.set(
+            -0.32 - Math.max(0, stride * amp * 0.58),
+            0,
+            0
+          );
         }
       }
     }
 
-    // Hide character mesh when in First-Person or Sniper Scope so hood/gun doesn't block lens!
-    this.playerRig.group.visible =
-      this.cameraView !== 'first' && !this.isSniperScoped();
+    if (this.playerRig.phoneProp) {
+      this.playerRig.phoneProp.visible = this.player.phoneOpen && this.player.inVehicleId === null;
+    }
+
+    this.playerRig.group.visible = this.cameraView !== 'first' && !this.isSniperScoped();
     this.playerRig.group.position.set(this.player.x, this.player.y, this.player.z);
     this.playerRig.group.rotation.y = this.player.yaw;
 
     if (this.player.hitFlash > 0) {
       this.player.hitFlash -= dt;
-      (this.playerRig.torsoMesh.material as THREE.MeshStandardMaterial).emissive.setHex(
+      (this.playerRig.torsoMesh.material as THREE.MeshLambertMaterial).emissive.setHex(
         this.player.hitFlash > 0 ? 0x991b1b : 0x000000
       );
     }
@@ -2187,18 +2450,23 @@ export class SandboxEngine {
     if (spec.isMelee) {
       this.player.fireCooldown = spec.fireInterval;
       this.player.punchPhase = 1.0;
+      this.player.slashCombo++;
       this.audio.playShoot('fists');
       const fwdX = -Math.sin(this.camYaw);
       const fwdZ = -Math.cos(this.camYaw);
+      const reach = this.player.weaponId === 'katana' ? 2.4 : 1.7;
       for (const npc of this.npcs) {
         if (npc.state === 'dead') continue;
-        const dx = npc.x - (this.player.x + fwdX * 1.1);
-        const dz = npc.z - (this.player.z + fwdZ * 1.1);
-        if (Math.hypot(dx, dz) < 1.8 && Math.abs(npc.y - this.player.y) < 2.0) {
-          this.damageNpc(npc, spec.damage, fwdX * 6, fwdZ * 6, true);
-          this.hitMarkerTicks = 9;
+        const dx = npc.x - (this.player.x + fwdX * 1.3);
+        const dz = npc.z - (this.player.z + fwdZ * 1.3);
+        if (Math.hypot(dx, dz) < reach && Math.abs(npc.y - this.player.y) < 2.2) {
+          this.damageNpc(npc, spec.damage, fwdX * 7.5, fwdZ * 7.5, true);
+          this.hitMarkerTicks = 10;
           this.audio.playHitMarker();
-          this.audio.playImpact(0.5);
+          this.audio.playImpact(0.55);
+          if (this.player.weaponId === 'katana') {
+            this.particles.spawnSparks(npc.x, npc.y + 1.1, npc.z, 0xf87171, 8);
+          }
         }
       }
       return;
@@ -2218,10 +2486,8 @@ export class SandboxEngine {
 
     this.audio.playShoot(spec.id);
     this.shakeIntensity = Math.max(this.shakeIntensity, spec.recoilKick);
-    // Crisp sniper/gun recoil pitch kick
-    this.camPitch = Math.max(-0.55, this.camPitch - spec.recoilKick * 0.08);
+    this.camPitch = Math.max(-0.6, this.camPitch - spec.recoilKick * 0.08);
 
-    // Muzzle position
     this.playerRig.group.updateMatrixWorld(true);
     this.playerRig.muzzlePoint.getWorldPosition(_v1);
     if (this.isSniperScoped() || this.cameraView === 'first') {
@@ -2231,12 +2497,15 @@ export class SandboxEngine {
       this.particles.spawnMuzzleFlash(_v1.x, _v1.y, _v1.z);
     }
 
-    // Raycast from camera center for true crosshair accuracy!
     const camOrigin = this.camera.position;
     const camFwd = new THREE.Vector3();
     this.camera.getWorldDirection(camFwd);
-
     const spreadMult = this.player.adsActive ? 0.18 : 1.0;
+
+    // Query nearby buildings once via O(1) spatial grid along shot corridor!
+    const midX = camOrigin.x + camFwd.x * spec.range * 0.5;
+    const midZ = camOrigin.z + camFwd.z * spec.range * 0.5;
+    const candidateBuildings = this.spatialGrid.queryNear(midX, midZ, spec.range * 0.55 + 40);
 
     for (let pellet = 0; pellet < spec.pellets; pellet++) {
       const sp = spec.spread * spreadMult;
@@ -2256,12 +2525,13 @@ export class SandboxEngine {
       let hitVehicle: VehicleEntity | null = null;
       let isHeadshot = false;
 
-      for (const b of this.buildings) {
+      for (let i = 0; i < candidateBuildings.length; i++) {
+        const b = candidateBuildings[i];
         const t = this.rayIntersectAABB(
           camOrigin,
           _v2,
           b.minX,
-          0,
+          b.minY ?? 0,
           b.minZ,
           b.maxX,
           b.height,
@@ -2276,7 +2546,6 @@ export class SandboxEngine {
 
       for (const npc of this.npcs) {
         if (npc.state === 'dead') continue;
-        // Check headshot sphere first!
         const th = this.rayIntersectSphere(camOrigin, _v2, npc.x, npc.y + 1.62, npc.z, 0.28, bestT);
         if (th !== null && th < bestT) {
           bestT = th;
@@ -2339,7 +2608,7 @@ export class SandboxEngine {
 
       if (hitKind === 'npc' && hitNpc) {
         const finalDmg = isHeadshot ? spec.damage * 2.2 : spec.damage;
-        this.damageNpc(hitNpc, finalDmg, _v2.x * 4.5, _v2.z * 4.5, false, isHeadshot);
+        this.damageNpc(hitNpc, finalDmg, _v2.x * 5.5, _v2.z * 5.5, false, isHeadshot);
         this.hitMarkerTicks = 10;
         this.audio.playHitMarker();
         this.particles.spawnSparks(endX, endY, endZ, 0xdc2626, 6);
@@ -2388,7 +2657,7 @@ export class SandboxEngine {
 
     car.boosting = boostInput && car.nitro > 4 && axes.y > 0.05;
     if (car.boosting) {
-      car.nitro = Math.max(0, car.nitro - 26 * dt);
+      car.nitro = Math.max(0, car.nitro - 25 * dt);
     } else {
       car.nitro = Math.min(100, car.nitro + 14 * dt);
     }
@@ -2410,19 +2679,19 @@ export class SandboxEngine {
     let fwdVel = car.vx * fwdX + car.vz * fwdZ;
     let latVel = car.vx * rightX + car.vz * rightZ;
 
-    const topSpd = car.boosting ? car.spec.maxSpeed * 1.38 : car.spec.maxSpeed;
+    const topSpd = car.boosting ? car.spec.maxSpeed * 1.4 : car.spec.maxSpeed;
     const accelRate = car.boosting ? car.spec.accel * 1.65 : car.spec.accel;
 
     if (axes.y > 0.05) {
       fwdVel += axes.y * accelRate * dt;
     } else if (axes.y < -0.05) {
       if (fwdVel > 1.8) {
-        fwdVel -= 42 * dt;
+        fwdVel -= 44 * dt;
       } else {
         fwdVel += axes.y * accelRate * 0.55 * dt;
       }
     } else {
-      fwdVel = THREE.MathUtils.damp(fwdVel, 0, 1.65, dt);
+      fwdVel = THREE.MathUtils.damp(fwdVel, 0, 1.6, dt);
     }
     fwdVel = THREE.MathUtils.clamp(fwdVel, -car.spec.reverseSpeed, topSpd);
 
@@ -2438,30 +2707,27 @@ export class SandboxEngine {
     const grip = car.drifting ? car.spec.driftGrip : car.spec.normalGrip;
     latVel = THREE.MathUtils.damp(latVel, 0, grip, dt);
 
-    // Realistic Suspension Body Roll / Superbike Corner Lean + Wheelie!
     const isBike = car.spec.category === 'bike';
     const targetRoll = isBike
-      ? -steerInput * speedFactor * 0.62 // Superbike leans dynamically into the turn (Image 8!)
-      : steerInput * speedFactor * 0.065; // Car suspension body roll
+      ? -steerInput * speedFactor * 0.62
+      : steerInput * speedFactor * 0.065;
     const targetPitch =
       isBike && car.boosting && fwdVel > 12
-        ? -0.32 // Superbike wheelie!
+        ? -0.32
         : axes.y < -0.1 && fwdVel > 4
-        ? 0.045 // Nose dive under braking
+        ? 0.045
         : axes.y > 0.1
         ? -0.025
         : 0;
     car.roll = THREE.MathUtils.damp(car.roll, targetRoll, 9, dt);
     car.pitch = THREE.MathUtils.damp(car.pitch, targetPitch, 8, dt);
 
-    if (car.drifting && Math.abs(latVel) > 2.2) {
+    if (car.drifting && Math.abs(latVel) > 2.2 && Math.random() < 0.65) {
       const rx = car.x - fwdX * 1.5;
       const rz = car.z - fwdZ * 1.5;
-      if (Math.random() < 0.7) {
-        this.particles.spawnSmoke(rx + rightX * 0.7, car.y + 0.14, rz + rightZ * 0.7);
-        if (!isBike) {
-          this.particles.spawnSmoke(rx - rightX * 0.7, car.y + 0.14, rz - rightZ * 0.7);
-        }
+      this.particles.spawnSmoke(rx + rightX * 0.7, car.y + 0.14, rz + rightZ * 0.7);
+      if (!isBike) {
+        this.particles.spawnSmoke(rx - rightX * 0.7, car.y + 0.14, rz - rightZ * 0.7);
       }
     }
 
@@ -2474,9 +2740,9 @@ export class SandboxEngine {
     car.vz = newFwdZ * fwdVel + newRightZ * latVel;
     car.speed = fwdVel;
 
+    const braking = axes.y < -0.1 || car.drifting;
     car.brakeLights.forEach((bl) => {
-      (bl.material as THREE.MeshStandardMaterial).emissiveIntensity =
-        axes.y < -0.1 || car.drifting ? 3.2 : 0.75;
+      (bl.material as THREE.MeshBasicMaterial).color.setHex(braking ? 0xff2a2a : 0x991b1b);
     });
 
     this.player.x = car.x;
@@ -2497,7 +2763,7 @@ export class SandboxEngine {
     _v1.set(ox, oy, oz);
     _v2.set(dirX, -0.015, dirZ).normalize();
 
-    let bestT = 70;
+    let bestT = 80;
     let hitNpc: NpcEntity | null = null;
     let hitProp: DestructibleProp | null = null;
     let hitVehicle: VehicleEntity | null = null;
@@ -2536,7 +2802,7 @@ export class SandboxEngine {
     this.particles.spawnTracer(ox, oy, oz, ex, ey, ez, 0xfef08a);
 
     if (hitNpc) {
-      this.damageNpc(hitNpc, 28, _v2.x * 3, _v2.z * 3);
+      this.damageNpc(hitNpc, 28, _v2.x * 4, _v2.z * 4);
       this.hitMarkerTicks = 8;
       this.audio.playHitMarker();
     } else if (hitProp) {
@@ -2593,13 +2859,13 @@ export class SandboxEngine {
         v.y,
         this.ramps,
         this.decks,
-        this.buildings,
+        this.spatialGrid,
         this.placedProps
       );
 
       if (v.y <= groundY) {
         if (v.wasAirborne && v.airTime > 0.4 && v.occupiedByPlayer) {
-          const bonus = Math.round(v.airTime * 450);
+          const bonus = Math.round(v.airTime * 500);
           this.player.cash += bonus;
           this.player.stuntsLanded++;
           this.saveStats();
@@ -2608,20 +2874,19 @@ export class SandboxEngine {
           this.showBanner(`INSANE STUNT BONUS! +$${bonus}`, '#facc15', 2.2);
           this.addPopup(`STUNT +$${bonus}`, '#facc15', v.x, v.y + 2.2, v.z);
         }
-        // Launch off inclined stunt ramps!
         const prevGround = getSurfaceHeightAt(
           v.x - v.vx * 0.05,
           v.z - v.vz * 0.05,
           v.y,
           this.ramps,
           this.decks,
-          this.buildings,
+          this.spatialGrid,
           this.placedProps
         );
         const slopeRise = groundY - prevGround;
         if (slopeRise > 0.08 && Math.abs(v.speed) > 13) {
           v.y = groundY;
-          v.vy = Math.max(v.vy, Math.min(22, slopeRise * 12.5));
+          v.vy = Math.max(v.vy, Math.min(24, slopeRise * 12.5));
         } else {
           v.y = groundY;
           v.vy = 0;
@@ -2639,22 +2904,23 @@ export class SandboxEngine {
       v.frontLeftPivot.rotation.y = v.steerAngle;
       v.frontRightPivot.rotation.y = v.steerAngle;
 
-      // LAPD Police Red/Blue Strobe + Real Dynamic Street Illumination (Image 6!)
       if (v.sirenMeshRed && v.sirenMeshBlue) {
         const flash = Math.sin(this.elapsedTime * 17 + v.id) > 0;
         const sirenActive =
           (v.aiRole === 'police' || v.aiRole === 'roadblock' || v.occupiedByPlayer) &&
           (this.wantedStars > 0 || v.occupiedByPlayer);
-        (v.sirenMeshRed.material as THREE.MeshStandardMaterial).emissiveIntensity =
-          sirenActive && flash ? 4.2 : 0.35;
-        (v.sirenMeshBlue.material as THREE.MeshStandardMaterial).emissiveIntensity =
-          sirenActive && !flash ? 4.2 : 0.35;
+        (v.sirenMeshRed.material as THREE.MeshBasicMaterial).color.setHex(
+          sirenActive && flash ? 0xff1e2d : 0x521218
+        );
+        (v.sirenMeshBlue.material as THREE.MeshBasicMaterial).color.setHex(
+          sirenActive && !flash ? 0x1d7dfa : 0x112a54
+        );
 
         if (v.sirenLight) {
           const distToCam = Math.hypot(v.x - this.camera.position.x, v.z - this.camera.position.z);
-          if (sirenActive && distToCam < 110) {
+          if (sirenActive && distToCam < 90) {
             v.sirenLight.color.setHex(flash ? 0xff1e2d : 0x1d7dfa);
-            v.sirenLight.intensity = this.timeOfDay === 'night' ? 7.5 : 3.2;
+            v.sirenLight.intensity = this.timeOfDay === 'night' ? 4.5 : 1.8;
           } else {
             v.sirenLight.intensity = 0;
           }
@@ -2668,14 +2934,14 @@ export class SandboxEngine {
       v.bodyTiltGroup.rotation.z = v.roll;
     }
 
-    // Vehicle-to-Vehicle Collisions & Ragdoll Pedestrian Impacts
     for (let i = 0; i < this.vehicles.length; i++) {
       const a = this.vehicles[i];
       if (a.destroyed) continue;
       for (let j = i + 1; j < this.vehicles.length; j++) {
         const b = this.vehicles[j];
         if (b.destroyed) continue;
-        if (Math.abs(a.y - b.y) > 2.2) continue;
+        if (Math.abs(a.x - b.x) > 6 || Math.abs(a.z - b.z) > 6 || Math.abs(a.y - b.y) > 2.2)
+          continue;
         const dx = b.x - a.x;
         const dz = b.z - a.z;
         const dist = Math.hypot(dx, dz);
@@ -2700,7 +2966,13 @@ export class SandboxEngine {
             if (a.occupiedByPlayer || b.occupiedByPlayer) {
               this.audio.playImpact(Math.min(1, relSpd / 28));
               this.shakeIntensity = Math.max(this.shakeIntensity, Math.min(0.42, relSpd * 0.015));
-              this.particles.spawnSparks((a.x + b.x) * 0.5, a.y + 0.8, (a.z + b.z) * 0.5, 0xfbbf24, 8);
+              this.particles.spawnSparks(
+                (a.x + b.x) * 0.5,
+                a.y + 0.8,
+                (a.z + b.z) * 0.5,
+                0xfbbf24,
+                8
+              );
               const other = a.occupiedByPlayer ? b : a;
               this.damageVehicle(other, relSpd * 1.6);
               if (other.spec.kind === 'police') this.addHeat(40);
@@ -2715,8 +2987,8 @@ export class SandboxEngine {
         if (carSpd > 5.5) {
           for (const npc of this.npcs) {
             if (npc.state === 'dead' || Math.abs(npc.y - a.y) > 2.0) continue;
-            if (Math.hypot(npc.x - a.x, npc.z - a.z) < 2.1) {
-              this.damageNpc(npc, carSpd * 4.5, a.vx * 0.85, a.vz * 0.85, true);
+            if (Math.hypot(npc.x - a.x, npc.z - a.z) < 2.2) {
+              this.damageNpc(npc, carSpd * 4.5, a.vx * 0.95, a.vz * 0.95, true);
               this.shakeIntensity = Math.max(this.shakeIntensity, 0.16);
               this.audio.playImpact(0.55);
             }
@@ -2750,70 +3022,108 @@ export class SandboxEngine {
       while (diff < -Math.PI) diff += Math.PI * 2;
       v.yaw += THREE.MathUtils.clamp(diff, -2.7 * dt, 2.7 * dt);
 
-      const chaseSpd = dist > 14 ? 26 + this.wantedStars * 2.5 : 15;
+      const chaseSpd = dist > 14 ? 28 + this.wantedStars * 2.6 : 16;
       v.vx = THREE.MathUtils.damp(v.vx, Math.sin(v.yaw) * chaseSpd, 4.5, dt);
       v.vz = THREE.MathUtils.damp(v.vz, Math.cos(v.yaw) * chaseSpd, 4.5, dt);
       v.speed = Math.hypot(v.vx, v.vz);
 
-      if (this.player.inVehicleId === null && dist < 2.3 && Math.abs(v.y - this.player.y) < 1.8) {
+      if (
+        this.player.inVehicleId === null &&
+        this.player.ragdollTimer <= 0 &&
+        dist < 2.3 &&
+        Math.abs(v.y - this.player.y) < 1.8
+      ) {
         this.damagePlayer(14);
+        // Launch player into physics ragdoll tumble!
+        this.player.vx = v.vx * 0.72;
+        this.player.vz = v.vz * 0.72;
+        this.player.vy = 5.5;
+        this.player.ragdollTimer = 1.05;
         v.vx *= 0.25;
         v.vz *= 0.25;
       }
       return;
     }
 
-    // Realistic LA Boulevard Traffic Cruising
-    const spd = 13.5;
+    // Boulevard Traffic Cruising across the 2km x 2km Urban Grid
+    const spd = 15.0;
     v.vx = Math.sin(v.yaw) * spd;
     v.vz = Math.cos(v.yaw) * spd;
     v.speed = spd;
 
     v.aiTimer -= dt;
-    if (Math.abs(v.x) > 282 || Math.abs(v.z) > 282) {
+    if (Math.abs(v.x) > 965 || Math.abs(v.z) > 965) {
       v.yaw += Math.PI;
-      v.x = THREE.MathUtils.clamp(v.x, -280, 280);
-      v.z = THREE.MathUtils.clamp(v.z, -280, 280);
+      v.x = THREE.MathUtils.clamp(v.x, -960, 960);
+      v.z = THREE.MathUtils.clamp(v.z, -960, 960);
     } else if (v.aiTimer <= 0) {
-      const nearRoadX = ROAD_CENTERS.some((r) => Math.abs(v.x - r) < 5);
-      const nearRoadZ = ROAD_CENTERS.some((r) => Math.abs(v.z - r) < 5);
+      const nearRoadX = ROAD_CENTERS.some((r) => Math.abs(v.x - r) < 6);
+      const nearRoadZ = ROAD_CENTERS.some((r) => Math.abs(v.z - r) < 6);
       if (nearRoadX && nearRoadZ) {
         const turn = Math.random();
         if (turn < 0.3) v.yaw += Math.PI / 2;
         else if (turn < 0.6) v.yaw -= Math.PI / 2;
-        v.aiTimer = 2.6;
+        v.aiTimer = 3.2;
       }
     }
   }
 
+  // ============================================================================
+  // MULTI-JOINT NPC AI & ACTIVE RAGDOLL TUMBLE/BOUNCE PHYSICS!
+  // ============================================================================
   private updateNpcs(dt: number): void {
-    for (const e of this.npcs) {
-      if (e.state === 'dead') {
-        e.respawnTimer -= dt;
-        if (e.respawnTimer <= 0 && (e.role === 'gang' || e.role === 'civilian')) {
-          e.state = 'patrol';
-          e.hp = e.maxHp;
-          e.pelvis.rotation.set(0, 0, 0);
-          e.pelvis.position.set(0, 0.9, 0);
-          e.group.visible = true;
-        }
-        continue;
-      }
+    const grav = 22;
 
-      // Ragdoll Knockdown Recovery!
-      if (e.state === 'knockdown') {
-        e.knockdownTimer -= dt;
-        e.vx = THREE.MathUtils.damp(e.vx, 0, 5, dt);
-        e.vz = THREE.MathUtils.damp(e.vz, 0, 5, dt);
-        e.x += e.vx * dt;
-        e.z += e.vz * dt;
-        e.pelvis.position.y = 0.24;
-        e.pelvis.rotation.x = -Math.PI * 0.46;
+    for (const e of this.npcs) {
+      // Active Ballistic Ragdoll Physics for Dead & Knocked-Down NPCs!
+      if (e.state === 'dead' || e.state === 'knockdown') {
+        e.vx = THREE.MathUtils.damp(e.vx, 0, 3.8, dt);
+        e.vz = THREE.MathUtils.damp(e.vz, 0, 3.8, dt);
+        e.vy -= grav * dt;
+        e.x = THREE.MathUtils.clamp(e.x + e.vx * dt, -WORLD_BOUND, WORLD_BOUND);
+        e.z = THREE.MathUtils.clamp(e.z + e.vz * dt, -WORLD_BOUND, WORLD_BOUND);
+        e.y += e.vy * dt;
+        this.resolveBuildingCollision(e, 0.5, e.y);
+
+        const gY = Math.abs(e.x) <= 990 && Math.abs(e.z) <= 990 ? 0.18 : 0.02;
+        if (e.y <= gY) {
+          e.y = gY;
+          e.vy = Math.abs(e.vy) > 3.5 ? -e.vy * 0.3 : 0;
+        }
+
+        // Smooth ragdoll ground sprawl with splayed multi-joint limbs!
+        e.pelvis.position.y = THREE.MathUtils.damp(e.pelvis.position.y, 0.2, 12, dt);
+        e.pelvis.rotation.x = THREE.MathUtils.damp(e.pelvis.rotation.x, -Math.PI * 0.47, 11, dt);
+        e.pelvis.rotation.z = THREE.MathUtils.damp(e.pelvis.rotation.z, e.ragdollSpinZ, 8, dt);
+        e.leftArm.rotation.set(-0.6, 0, 0.95);
+        e.leftForearm.rotation.set(-0.4, 0, 0);
+        e.rightArm.rotation.set(-0.75, 0, -0.95);
+        e.rightForearm.rotation.set(-0.35, 0, 0);
+        e.leftLeg.rotation.set(0.15, 0, 0.28);
+        e.leftShin.rotation.set(0.35, 0, 0);
+        e.rightLeg.rotation.set(-0.1, 0, -0.32);
+        e.rightShin.rotation.set(0.25, 0, 0);
         e.group.position.set(e.x, e.y, e.z);
-        if (e.knockdownTimer <= 0) {
-          e.state = e.role === 'civilian' ? 'flee' : 'chase';
-          e.pelvis.position.y = 0.9;
-          e.pelvis.rotation.x = 0;
+
+        if (e.state === 'dead') {
+          e.respawnTimer -= dt;
+          if (e.respawnTimer < 2.0) {
+            e.group.visible = Math.floor(e.respawnTimer * 8) % 2 === 0;
+          }
+          if (e.respawnTimer <= 0 && (e.role === 'gang' || e.role === 'civilian')) {
+            e.state = 'patrol';
+            e.hp = e.maxHp;
+            e.pelvis.rotation.set(0, 0, 0);
+            e.pelvis.position.set(0, 0.92, 0);
+            e.group.visible = true;
+          }
+        } else {
+          e.knockdownTimer -= dt;
+          if (e.knockdownTimer <= 0) {
+            e.state = e.role === 'civilian' ? 'flee' : 'chase';
+            e.pelvis.rotation.set(0, 0, 0);
+            e.pelvis.position.set(0, 0.92, 0);
+          }
         }
         continue;
       }
@@ -2825,27 +3135,30 @@ export class SandboxEngine {
       const isPolice = e.role === 'officer' || e.role === 'swat';
       const hostile =
         (isPolice && this.wantedStars > 0) ||
-        (e.role === 'gang' && (dist < 24 || e.hp < e.maxHp));
+        (e.role === 'gang' && (dist < 26 || e.hp < e.maxHp));
 
-      if (e.role === 'civilian' && (this.wantedStars > 0 || e.hp < e.maxHp) && dist < 36) {
-        // Civilians panic and sprint away with arms raised!
+      if (e.role === 'civilian' && (this.wantedStars > 0 || e.hp < e.maxHp) && dist < 38) {
         e.state = 'flee';
         const fleeYaw = Math.atan2(-dx, -dz);
         e.yaw = fleeYaw;
-        e.vx = Math.sin(fleeYaw) * 7.2;
-        e.vz = Math.cos(fleeYaw) * 7.2;
-      } else if (hostile && dist < 56) {
+        e.vx = Math.sin(fleeYaw) * 7.4;
+        e.vz = Math.cos(fleeYaw) * 7.4;
+      } else if (hostile && dist < 60) {
         const targetYaw = Math.atan2(dx, dz);
         e.yaw = targetYaw;
 
-        // If player is surrendering with Hands Up at ★1 Wanted, officers hold fire & approach!
-        if (isPolice && this.wantedStars === 1 && this.player.handsUp && this.player.inVehicleId === null) {
+        if (
+          isPolice &&
+          this.wantedStars === 1 &&
+          this.player.handsUp &&
+          this.player.inVehicleId === null
+        ) {
           e.vx = dist > 5 ? Math.sin(targetYaw) * 3.2 : 0;
           e.vz = dist > 5 ? Math.cos(targetYaw) * 3.2 : 0;
           e.state = 'chase';
         } else if (dist > 17) {
           e.state = 'chase';
-          const moveSpd = e.role === 'swat' ? 7.4 : isPolice ? 6.8 : 5.6;
+          const moveSpd = e.role === 'swat' ? 7.5 : isPolice ? 6.9 : 5.8;
           e.vx = Math.sin(targetYaw) * moveSpd;
           e.vz = Math.cos(targetYaw) * moveSpd;
         } else {
@@ -2859,7 +3172,7 @@ export class SandboxEngine {
             e.windupTimer -= dt;
             if (e.windupTimer <= 0) {
               e.state = 'chase';
-              e.attackCooldown = e.role === 'swat' ? 0.75 : isPolice ? 1.1 : 1.4;
+              e.attackCooldown = e.role === 'swat' ? 0.78 : isPolice ? 1.15 : 1.45;
               this.fireNpcShot(e);
             }
           }
@@ -2867,42 +3180,45 @@ export class SandboxEngine {
       } else {
         e.state = 'patrol';
         e.patrolAngle += dt * 0.35;
-        e.vx = Math.cos(e.patrolAngle) * 1.9;
-        e.vz = Math.sin(e.patrolAngle) * 1.9;
+        e.vx = Math.cos(e.patrolAngle) * 1.95;
+        e.vz = Math.sin(e.patrolAngle) * 1.95;
         e.yaw = Math.atan2(e.vx, e.vz);
       }
 
-      e.x += e.vx * dt;
-      e.z += e.vz * dt;
-      e.x = THREE.MathUtils.clamp(e.x, -WORLD_BOUND, WORLD_BOUND);
-      e.z = THREE.MathUtils.clamp(e.z, -WORLD_BOUND, WORLD_BOUND);
+      e.x = THREE.MathUtils.clamp(e.x + e.vx * dt, -WORLD_BOUND, WORLD_BOUND);
+      e.z = THREE.MathUtils.clamp(e.z + e.vz * dt, -WORLD_BOUND, WORLD_BOUND);
       this.resolveBuildingCollision(e, 0.52, e.y);
 
       const spd = Math.hypot(e.vx, e.vz);
       e.walkPhase += dt * spd * 1.6;
-      const swing = Math.sin(e.walkPhase) * Math.min(0.75, spd * 0.11);
-      e.leftLeg.rotation.x = swing;
-      e.leftShin.rotation.x = Math.max(0, -swing * 1.1);
-      e.rightLeg.rotation.x = -swing;
-      e.rightShin.rotation.x = Math.max(0, swing * 1.1);
+      const swing = Math.sin(e.walkPhase) * Math.min(0.78, spd * 0.11);
+      e.pelvis.position.y = 0.92 + Math.abs(Math.cos(e.walkPhase)) * Math.min(0.04, spd * 0.005);
+      e.torso.rotation.y = -swing * 0.16;
+      e.leftLeg.rotation.set(swing, 0, 0);
+      e.leftShin.rotation.set(Math.max(0.05, -swing * 1.15), 0, 0);
+      e.rightLeg.rotation.set(-swing, 0, 0);
+      e.rightShin.rotation.set(Math.max(0.05, swing * 1.15), 0, 0);
 
       if (e.state === 'flee') {
-        e.leftArm.rotation.x = -2.4 + swing * 0.4;
-        e.rightArm.rotation.x = -2.4 - swing * 0.4;
+        e.leftArm.rotation.set(-2.35 + swing * 0.4, 0, 0.18);
+        e.rightArm.rotation.set(-2.35 - swing * 0.4, 0, -0.18);
       } else if (hostile) {
-        e.rightArm.rotation.x = -Math.PI * 0.46;
-        e.rightForearm.rotation.x = -0.08;
-        e.leftArm.rotation.x = -swing * 0.5;
+        e.rightArm.rotation.set(-Math.PI * 0.46, 0, 0);
+        e.rightForearm.rotation.set(-0.08, 0, 0);
+        e.leftArm.rotation.set(-swing * 0.5, 0, 0.08);
+        e.leftForearm.rotation.set(-0.35, 0, 0);
       } else {
-        e.leftArm.rotation.x = -swing * 0.65;
-        e.rightArm.rotation.x = swing * 0.65;
+        e.leftArm.rotation.set(-swing * 0.7, 0, 0.06);
+        e.leftForearm.rotation.set(-0.28, 0, 0);
+        e.rightArm.rotation.set(swing * 0.7, 0, -0.06);
+        e.rightForearm.rotation.set(-0.28, 0, 0);
       }
 
       if (e.hitFlash > 0) {
         e.hitFlash -= dt;
-        (e.torsoMesh.material as THREE.MeshStandardMaterial).emissive.setHex(0x991b1b);
+        (e.torsoMesh.material as THREE.MeshLambertMaterial).emissive.setHex(0x991b1b);
       } else {
-        (e.torsoMesh.material as THREE.MeshStandardMaterial).emissive.setHex(0x000000);
+        (e.torsoMesh.material as THREE.MeshLambertMaterial).emissive.setHex(0x000000);
       }
 
       e.group.position.set(e.x, e.y, e.z);
@@ -2999,19 +3315,16 @@ export class SandboxEngine {
     e.hitFlash = 0.14;
     e.vx = knockX;
     e.vz = knockZ;
-    e.x += knockX * 0.1;
-    e.z += knockZ * 0.1;
+    e.vy = causeKnockdown ? 4.8 : 2.6;
+    e.ragdollSpinZ = (Math.random() - 0.5) * 0.7;
 
     const heatGain = e.role === 'officer' || e.role === 'swat' ? 45 : 22;
     this.addHeat(heatGain);
 
     if (e.hp <= 0) {
       e.state = 'dead';
-      // Realistic fallen ragdoll pose on the street briefly before despawn!
-      e.pelvis.position.y = 0.18;
-      e.pelvis.rotation.x = -Math.PI * 0.48;
-      e.group.visible = false;
-      e.respawnTimer = 24;
+      (e.torsoMesh.material as THREE.MeshLambertMaterial).emissive.setHex(0x000000);
+      e.respawnTimer = 14; // Stays visible in ragdoll sprawl on street before respawning!
       this.player.takedowns++;
       this.savedStats.totalTakedowns++;
       const bounty = e.role === 'swat' ? 400 : e.role === 'officer' ? 300 : 150;
@@ -3027,7 +3340,7 @@ export class SandboxEngine {
       );
     } else if (causeKnockdown) {
       e.state = 'knockdown';
-      e.knockdownTimer = 1.6;
+      e.knockdownTimer = 1.65;
     }
   }
 
@@ -3041,7 +3354,6 @@ export class SandboxEngine {
       if (p.kind === 'barrel') {
         this.triggerExplosion(p.x, p.y + 0.5, p.z, 8.2, 130);
       } else if (p.kind === 'hydrant') {
-        // Hydrant water geyser spray!
         for (let i = 0; i < 16; i++) {
           this.particles.spawn(
             p.x,
@@ -3099,7 +3411,7 @@ export class SandboxEngine {
       const d = Math.hypot(e.x - x, e.z - z);
       if (d < radius) {
         const factor = 1 - d / radius;
-        this.damageNpc(e, maxDmg * factor, (e.x - x) * 2.2, (e.z - z) * 2.2, true);
+        this.damageNpc(e, maxDmg * factor, (e.x - x) * 2.5, (e.z - z) * 2.5, true);
       }
     }
     for (const v of this.vehicles) {
@@ -3172,13 +3484,20 @@ export class SandboxEngine {
       }
     }
 
-    // Spawn pursuing LAPD Interceptors + Officers / SWAT
     this.policeSpawnTimer -= dt;
     if (activePoliceCars < Math.min(5, this.wantedStars + 1) && this.policeSpawnTimer <= 0) {
       this.policeSpawnTimer = 5.2;
       const angle = Math.random() * Math.PI * 2;
-      const sx = THREE.MathUtils.clamp(this.player.x + Math.cos(angle) * 68, -280, 280);
-      const sz = THREE.MathUtils.clamp(this.player.z + Math.sin(angle) * 68, -280, 280);
+      const sx = THREE.MathUtils.clamp(
+        this.player.x + Math.cos(angle) * 78,
+        -WORLD_BOUND + 50,
+        WORLD_BOUND - 50
+      );
+      const sz = THREE.MathUtils.clamp(
+        this.player.z + Math.sin(angle) * 78,
+        -WORLD_BOUND + 50,
+        WORLD_BOUND - 50
+      );
       this.spawnVehicle('police', sx, sz, angle + Math.PI, 'police');
       if (this.wantedStars >= 3) {
         this.spawnNpc('swat', sx + 2.4, sz + 2.4, this.nextEntityId);
@@ -3187,19 +3506,26 @@ export class SandboxEngine {
       }
     }
 
-    // Spawn LAPD Crime-Scene Roadblock ahead at ★3+ Wanted (Images 2, 5, 6!)
     this.roadblockTimer -= dt;
     if (this.wantedStars >= 3 && this.roadblockTimer <= 0) {
-      this.roadblockTimer = 22;
+      this.roadblockTimer = 24;
       const fwdX = -Math.sin(this.camYaw);
       const fwdZ = -Math.cos(this.camYaw);
-      const rbx = THREE.MathUtils.clamp(this.player.x + fwdX * 72, -270, 270);
-      const rbz = THREE.MathUtils.clamp(this.player.z + fwdZ * 72, -270, 270);
+      const rbx = THREE.MathUtils.clamp(
+        this.player.x + fwdX * 85,
+        -WORLD_BOUND + 60,
+        WORLD_BOUND - 60
+      );
+      const rbz = THREE.MathUtils.clamp(
+        this.player.z + fwdZ * 85,
+        -WORLD_BOUND + 60,
+        WORLD_BOUND - 60
+      );
       this.spawnVehicle('police', rbx - 2.6, rbz, this.camYaw + 1.35, 'roadblock');
       this.spawnNpc('swat', rbx + 2.6, rbz, this.nextEntityId);
     }
 
-    const evading = this.timeSinceCrime > 5.0 && nearestPolice > 42;
+    const evading = this.timeSinceCrime > 5.0 && nearestPolice > 46;
     if (evading) {
       this.heatPoints = Math.max(0, this.heatPoints - 22 * dt);
       const nextStars = this.computeStars(this.heatPoints);
@@ -3215,7 +3541,6 @@ export class SandboxEngine {
     const car = inCar ? this.vehicles.find((v) => v.id === this.player.inVehicleId) : undefined;
     const scoped = this.isSniperScoped();
 
-    // Auto-align chase cam gently when driving
     if (
       car &&
       Math.abs(car.speed) > 2 &&
@@ -3230,14 +3555,12 @@ export class SandboxEngine {
     }
 
     if (scoped || this.cameraView === 'first') {
-      // First-Person / Sniper Scope / Hood Cam!
       const eyeH = car ? (car.spec.category === 'bike' ? 1.48 : 1.36) : 1.66;
       const fwdOff = car ? 0.35 : 0.12;
       const fwdX = -Math.sin(this.camYaw) * Math.cos(this.camPitch);
       const fwdY = -Math.sin(this.camPitch);
       const fwdZ = -Math.cos(this.camYaw) * Math.cos(this.camPitch);
 
-      // Subtle breathing sway when scoped in with AWM Sniper!
       const swayX = scoped ? Math.sin(this.elapsedTime * 1.9) * 0.0022 : 0;
       const swayY = scoped ? Math.cos(this.elapsedTime * 2.5) * 0.0022 : 0;
 
@@ -3252,30 +3575,42 @@ export class SandboxEngine {
         this.camera.position.z + fwdZ * 40
       );
     } else {
-      const closeMode = this.cameraView === 'close' || this.player.adsActive;
+      const closeMode =
+        this.cameraView === 'close' || this.player.adsActive || this.player.phoneOpen;
       const dist = car
         ? closeMode
           ? 6.4
           : car.spec.category === 'bike'
           ? 6.8
-          : 8.8
+          : 8.6
         : closeMode
-        ? 3.1
-        : 5.0;
-      const heightOff = car ? (closeMode ? 2.1 : 2.85) : closeMode ? 1.85 : 2.15;
-      const shoulderRight = !car && closeMode ? 0.58 : 0;
+        ? 3.0
+        : 4.7;
+      const heightOff = car ? (closeMode ? 2.1 : 2.8) : closeMode ? 1.82 : 2.08;
+      const shoulderRight = !car && closeMode ? 0.56 : 0.18;
 
       const rightX = Math.cos(this.camYaw);
       const rightZ = -Math.sin(this.camYaw);
+
+      let targetCamY = Math.max(
+        0.75,
+        this.player.y + heightOff + Math.sin(this.camPitch) * dist * 0.72
+      );
+      // Keep camera smoothly below indoor garage ceiling when inside Showroom Garage!
+      if (
+        this.player.x >= -72 &&
+        this.player.x <= -32 &&
+        this.player.z >= 36 &&
+        this.player.z <= 68 &&
+        this.player.y < 5
+      ) {
+        targetCamY = Math.min(targetCamY, 4.8);
+      }
 
       const targetCamX =
         this.player.x +
         rightX * shoulderRight +
         Math.sin(this.camYaw) * Math.cos(this.camPitch) * dist;
-      const targetCamY = Math.max(
-        0.75,
-        this.player.y + heightOff + Math.sin(this.camPitch) * dist * 0.72
-      );
       const targetCamZ =
         this.player.z +
         rightZ * shoulderRight +
@@ -3285,7 +3620,7 @@ export class SandboxEngine {
       this.camPos.y = THREE.MathUtils.damp(this.camPos.y, targetCamY, 15, dt);
       this.camPos.z = THREE.MathUtils.damp(this.camPos.z, targetCamZ, 15, dt);
 
-      const lookY = car ? 1.15 : 1.52;
+      const lookY = car ? 1.15 : 1.54;
       this.camLook.x = THREE.MathUtils.damp(
         this.camLook.x,
         this.player.x + rightX * shoulderRight * 0.7,
@@ -3317,7 +3652,6 @@ export class SandboxEngine {
       this.camera.lookAt(this.camLook.x, this.camLook.y, this.camLook.z);
     }
 
-    // Smooth Optical Zoom FOV (18° Sniper Scope, 46° Over-Shoulder ADS, 76° Nitro Speed!)
     const targetFov = scoped
       ? 18
       : this.player.adsActive && !car
@@ -3332,7 +3666,6 @@ export class SandboxEngine {
       this.camera.updateProjectionMatrix();
     }
 
-    // Keep Directional Sun Shadow Frustum centered on player
     this.sunLight.position.set(this.player.x + 55, this.player.y + 92, this.player.z + 45);
     this.sunLight.target.position.set(this.player.x, this.player.y, this.player.z);
   }
@@ -3343,10 +3676,11 @@ export class SandboxEngine {
     entityY: number
   ): boolean {
     let hit = false;
-    for (let i = 0; i < this.buildings.length; i++) {
-      const b = this.buildings[i];
-      // Allow standing/driving on walkable roofs if above building height!
+    const nearby = this.spatialGrid.queryNear(entity.x, entity.z, radius + 3);
+    for (let i = 0; i < nearby.length; i++) {
+      const b = nearby[i];
       if (b.walkableRoof && entityY >= b.height - 0.55) continue;
+      if (b.minY !== undefined && entityY + 1.8 < b.minY) continue;
 
       const cx = THREE.MathUtils.clamp(entity.x, b.minX, b.maxX);
       const cz = THREE.MathUtils.clamp(entity.z, b.minZ, b.maxZ);
@@ -3430,10 +3764,10 @@ export class SandboxEngine {
       this.player.inVehicleId !== null
         ? this.vehicles.find((v) => v.id === this.player.inVehicleId)
         : undefined;
-    const nearCar = !car ? this.findNearestVehicle(5.2) : null;
+    const nearCar = !car ? this.findNearestVehicle(5.4) : null;
     const weaponSpec = WEAPONS[this.player.weaponId];
 
-    const radarRange = 115;
+    const radarRange = 140;
     const blips: RadarBlip[] = [];
     for (const v of this.vehicles) {
       if (v.destroyed || v.occupiedByPlayer) continue;
@@ -3508,7 +3842,7 @@ export class SandboxEngine {
       highScore: Math.max(this.savedStats.highScore, this.player.cash),
       wantedStars: this.wantedStars,
       heatProgress,
-      evadingPolice: this.wantedStars > 0 && this.timeSinceCrime > 5.0 && nearestPolice > 42,
+      evadingPolice: this.wantedStars > 0 && this.timeSinceCrime > 5.0 && nearestPolice > 46,
       weaponId: this.player.weaponId,
       weaponName: weaponSpec.name,
       ammo: this.player.ammo[this.player.weaponId],
@@ -3566,7 +3900,6 @@ export class SandboxEngine {
       wantedStars: 0,
       time: 0,
     });
-    if (this.composer) this.composer.dispose();
     this.renderer.dispose();
     if (this.renderer.domElement.parentElement === this.container) {
       this.container.removeChild(this.renderer.domElement);

@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   build-apk:
-    name: Build Signed Los Angeles Crimes APK
+    name: Build Signed Los Angeles Crimes v2.0.0 APK
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Repository
@@ -65,33 +65,35 @@ jobs:
         run: |
           chmod +x ./gradlew
           ./gradlew assembleRelease --no-daemon
-          cp app/build/outputs/apk/release/app-release.apk ../LosAngelesCrimes-v1.0.0.apk
-          ls -lh ../LosAngelesCrimes-v1.0.0.apk
+          cp app/build/outputs/apk/release/app-release.apk ../LosAngelesCrimes-v2.0.0.apk
+          ls -lh ../LosAngelesCrimes-v2.0.0.apk
 
       - name: Upload APK Build Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: LosAngelesCrimes-APK
-          path: LosAngelesCrimes-v1.0.0.apk
+          name: LosAngelesCrimes-v2-APK
+          path: LosAngelesCrimes-v2.0.0.apk
           if-no-files-found: error
 
       - name: Publish Signed APK to GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.0
-          name: "Los Angeles Crimes v1.0.0 — 3D Open-World Android APK"
+          tag_name: v2.0.0
+          name: "Los Angeles Crimes v2.0.0 — Massive 25 km² Non-Blocky Open-World Android APK"
+          make_latest: true
           target_commitish: ${{ github.sha }}
           body: |
-            ## Los Angeles Crimes v1.0.0 (Android APK)
-            Download and install **`LosAngelesCrimes-v1.0.0.apk`** directly on any Android 8.0+ device!
+            ## Los Angeles Crimes v2.0.0 (High-FPS Non-PBR Overhaul · Android APK)
+            Download and install **`LosAngelesCrimes-v2.0.0.apk`** directly on any Android 7.0+ device!
 
-            ### Features Included
-            - **Massive 3D Free-Roam Los Angeles**: Downtown Financial Core & 118m US Bank Tower Helipad, Santa Monica Beach & Pier, Harbor Container Rooftop Parkour, and the Grand Red-and-White Desert Stunt Circuit.
-            - **Stunning Realistic PBR Graphics**: Dynamic Sunny Day, Golden Sunset, and Starry LA Night lighting with HDR Bloom, reflective clearcoat cars, illuminated skyscraper windows, and volumetric headlights.
-            - **Realistic Sculpted Fleet**: Agera RS Hypercar, Supra MK4 GT, 1000RR Leaning Superbike, LAPD Interceptor SUV, Dominator V8, and G-Wagon 4x4.
-            - **Full Arsenal & AWM Sniper Scope**: Unarmed Melee, Combat 9mm, M4A1 Carbine, AWM Sniper Rifle with authentic circular mil-dot optical scope, Pump 12G Shotgun, and RPG-7.
-            - **LAPD Pursuits & Roadblocks**: 5-Star LAPD Interceptor & SWAT pursuits with flashing red/blue strobes and crime-scene tape roadblocks.
-            - **In-Game LAC Smartphone & Live 3D Sandbox Map Builder**: Spawn vehicles, enter cheat codes, fast-travel, or fly around placing custom stunt ramps & elevated road decks!
-          files: LosAngelesCrimes-v1.0.0.apk
+            ### What's New in v2.0.0
+            - **Zero-PBR Ultra-Clean High-FPS Mobile Engine**: Removed heavy PBR shaders, PMREM cubemaps, and blinding post-processing bloom in favor of crisp single-pass Lambert/Phong rendering, clear sky gradient dome, balanced lighting, and O(1) spatial hash grid + GPU `InstancedMesh` batching.
+            - **3D Sculpted PewDiePie Protagonist & Organic 15-Joint Anatomy**: Custom lofted multi-ring limbs with seamless spherical ball-socket joints (neck, shoulders, elbows, wrists, spine, pelvis, hips, knees, ankles), swept blonde-brown hair locks, beard, wristwatch, red-plaid collared jacket, active momentum leaning, landing knee compression, 3D in-hand smartphone pose, and full ragdoll physics.
+            - **Massive 5,000m × 5,000m (25 km²) Non-Blocky Los Angeles**:
+              - **Walk-In 6-Bay LAC Luxury Showroom Garage HQ** with parked Cobalt Agera RS, Crimson Supra MK4, LAC Executive Van, Dominator V8, and 1000RR Superbike.
+              - **Multi-Tier Sculpted City Architecture**: Cylindrical glass towers (Westin Bonaventure), chamfered octagonal skyscrapers (158m US Bank Tower + helipad), stepped Art-Deco setbacks, classical brownstone cornices, 3D balconies, cantilevered LA traffic signals, 4-story drivable parking garage, and a 1.8 km elevated freeway viaduct.
+              - **LAX 1.6 km Jet Runway, Mojave Grand Stunt Autodrome, Vinewood Hills Observatory, San Pedro Container Port, & Santa Monica Ocean Pier**.
+            - **3D Multi-Slice Contoured Vehicles + Crimson Katana**: 12-section 3D lofted vehicle bodies with curved fenders, greenhouse tumblehome, sculpted wheel arches, plus the new **Crimson Katana** alongside **Fists, 9mm, M4A1, AWM Sniper Scope, 12G Shotgun, and RPG-7**.
+          files: LosAngelesCrimes-v2.0.0.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -31,9 +31,10 @@ const VEHICLE_CARDS: Array<{
   color: number;
   swatch: string;
 }> = [
-  { kind: 'hypercar', title: 'Agera RS', tag: 'Hypercar · 220 MPH', color: 0xd91e2a, swatch: '#dc2626' },
-  { kind: 'supra', title: 'Supra MK4 GT', tag: 'JDM Drift · Turbo', color: 0xc8232c, swatch: '#ef4444' },
+  { kind: 'hypercar', title: 'Agera RS', tag: 'Hypercar · 220 MPH', color: 0x2563eb, swatch: '#2563eb' },
+  { kind: 'supra', title: 'Supra MK4 GT', tag: 'JDM Drift · Turbo', color: 0xd91e2a, swatch: '#ef4444' },
   { kind: 'sportbike', title: '1000RR Moto', tag: 'Superbike · Wheelie', color: 0xdc1f26, swatch: '#f43f5e' },
+  { kind: 'van', title: 'LAC Exec Van', tag: 'Luxury Crew Van', color: 0x4f6d9a, swatch: '#60a5fa' },
   { kind: 'police', title: 'LAPD Cruiser', tag: 'Interceptor · Siren', color: 0x0b0f17, swatch: '#3b82f6' },
   { kind: 'muscle', title: 'Dominator V8', tag: 'Muscle · Burnout', color: 0x27272a, swatch: '#f59e0b' },
   { kind: 'suv', title: 'G-Wagon 4x4', tag: 'Heavy Luxury SUV', color: 0x1e293b, swatch: '#64748b' },
@@ -233,14 +234,17 @@ export const PhoneModal: React.FC<PhoneModalProps> = ({ hud, engine, onClose }) 
         {tab === 'gps' && (
           <div className="space-y-1.5">
             <p className="text-[10px] font-bold uppercase tracking-wider text-white/50 px-1">
-              Fast Travel Across Los Angeles
+              Fast Travel Across 25 km² Los Angeles
             </p>
             {[
-              { id: 'downtown' as const, title: 'Downtown Pershing Plaza', sub: 'City Center & Fleet' },
-              { id: 'usbank' as const, title: 'US Bank Tower Helipad', sub: '118m Skyscraper Drop' },
-              { id: 'port_roof' as const, title: 'Harbor Container Roof', sub: 'Parkour Overlooking Track' },
-              { id: 'stunt_track' as const, title: 'Grand Stunt Circuit', sub: 'Desert Racing & Sky-Bridge' },
-              { id: 'beach' as const, title: 'Santa Monica Ocean Ave', sub: 'Palm Promenade & Pier' },
+              { id: 'garage' as const, title: 'LAC Luxury Showroom Garage', sub: 'Walk-In 6-Bay Car Fleet HQ' },
+              { id: 'downtown' as const, title: 'Downtown Central Blvd', sub: 'Financial Skyscrapers & Traffic' },
+              { id: 'usbank' as const, title: 'US Bank Tower Helipad', sub: '158m Rooftop Skyscraper Drop' },
+              { id: 'airport' as const, title: 'LAX 1.6 km Jet Runway', sub: '220+ MPH Hypercar Top-Speed Strip' },
+              { id: 'stunt_track' as const, title: 'Mojave Grand Stunt Circuit', sub: 'Desert Autodrome & Sky-Bridge' },
+              { id: 'observatory' as const, title: 'Vinewood Hills Observatory', sub: 'Mountain Terrace & LA Sign' },
+              { id: 'port_roof' as const, title: 'San Pedro Container Port', sub: 'Harbor Cranes & Rooftop Parkour' },
+              { id: 'beach' as const, title: 'Santa Monica Ocean Pier', sub: 'Pacific Promenade & Ferris Wheel' },
             ].map((loc) => (
               <button
                 key={loc.id}

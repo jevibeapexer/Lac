@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ThumbsUp,
   Video,
@@ -39,6 +39,14 @@ const WeaponSilhouette: React.FC<{ weapon: WeaponId }> = ({ weapon }) => {
           <rect x="42" y="10" width="8" height="15" rx="4" />
           <path d="M12 22 H50 C52 22 53 35 45 38 H22 C14 38 12 32 12 22 Z" />
           <path d="M46 24 C53 24 55 30 50 35 L42 35 Z" opacity="0.9" />
+        </svg>
+      );
+    case 'katana':
+      return (
+        <svg viewBox="0 0 118 34" className="w-24 h-7 sm:w-27 sm:h-8 fill-white">
+          <rect x="6" y="16" width="24" height="4.5" rx="1.5" fill="#ef4444" />
+          <rect x="30" y="11" width="3.5" height="14.5" rx="1" fill="#facc15" />
+          <path d="M33.5 16 Q76 15.5 114 11 Q109 19 33.5 20.2 Z" />
         </svg>
       );
     case 'sniper':
@@ -99,6 +107,10 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   const [chatOpen, setChatOpen] = useState(false);
   const [showRadar, setShowRadar] = useState(true);
   const [propDrawerOpen, setPropDrawerOpen] = useState(true);
+
+  useEffect(() => {
+    engine?.setPhoneOpen(phoneOpen);
+  }, [phoneOpen, engine]);
 
   const stickOriginRef = useRef<{ x: number; y: number; pointerId: number } | null>(null);
   const lookPointerRef = useRef<{ x: number; y: number; pointerId: number } | null>(null);
@@ -614,7 +626,9 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               <WeaponSilhouette weapon={hud.weaponId} />
               <div className="flex items-center justify-between w-full gap-3 mt-0.5">
                 <span className="text-[11px] font-extrabold tabular-nums text-white/95">
-                  {hud.weaponId === 'fists'
+                  {hud.weaponId === 'katana'
+                    ? 'KATANA'
+                    : hud.weaponId === 'fists'
                     ? 'MELEE'
                     : hud.reloading
                     ? 'RELOADING'

@@ -106,13 +106,13 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
 
           <div>
             <p className="text-[11px] font-extrabold tracking-[0.22em] uppercase text-amber-300">
-              3D Open-World Sandbox · v1.0
+              25 km² Open-World Sandbox · v2.0
             </p>
             <h1 className="text-3xl sm:text-5xl font-black tracking-tight text-white leading-none drop-shadow-[0_4px_18px_rgba(0,0,0,0.85)]">
               LOS ANGELES CRIMES
             </h1>
             <p className="text-xs sm:text-sm font-medium text-white/75 mt-1">
-              Drive · Shoot · Build · Free Roam
+              Walk-In Garage · Sculpted Cars · LAX Runway · Free Roam
             </p>
           </div>
         </div>
@@ -132,7 +132,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             className="inline-flex items-center gap-2 px-4 py-3.5 rounded-2xl lac-panel hover:bg-white/15 text-white font-extrabold text-xs uppercase tracking-wider cursor-pointer"
           >
             <Compass className="w-4 h-4 text-amber-300" />
-            Stunt &amp; Rooftop
+            LAX Runway &amp; Stunts
           </button>
 
           <button

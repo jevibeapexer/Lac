@@ -200,6 +200,25 @@ export class GameAudio {
       return;
     }
 
+    if (weapon === 'katana') {
+      const noise = this.ctx.createBufferSource();
+      noise.buffer = this.noiseBuffer;
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(2400, now);
+      filter.frequency.exponentialRampToValueAtTime(680, now + 0.15);
+      filter.Q.value = 3.2;
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.32, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+      noise.connect(filter);
+      filter.connect(g);
+      g.connect(this.masterGain);
+      noise.start(now);
+      noise.stop(now + 0.17);
+      return;
+    }
+
     if (weapon === 'rpg') {
       const noise = this.ctx.createBufferSource();
       noise.buffer = this.noiseBuffer;
