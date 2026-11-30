@@ -1,0 +1,97 @@
+name: Build Android APK & Release
+
+on:
+  push:
+    branches:
+      - main
+      - 'arena/**'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    name: Build Signed Los Angeles Crimes APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Setup Java JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+          cache: 'gradle'
+
+      - name: Accept Android SDK Licenses
+        run: |
+          if [ -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          fi
+
+      - name: Install Dependencies & Build Web Bundle
+        run: |
+          npm install
+          npm run build
+          npx cap sync android
+
+      - name: Generate Android Signing Keystore
+        run: |
+          keytool -genkeypair -v \
+            -keystore "$RUNNER_TEMP/lac-release.jks" \
+            -alias lac_key \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -storepass lac_release_2026 \
+            -keypass lac_release_2026 \
+            -dname "CN=Los Angeles Crimes, OU=GameStudio, O=LAC, L=Los Angeles, ST=CA, C=US"
+
+      - name: Build Signed Release APK with Gradle
+        working-directory: android
+        env:
+          KEYSTORE_PATH: ${{ runner.temp }}/lac-release.jks
+          KEYSTORE_PASSWORD: lac_release_2026
+          KEY_ALIAS: lac_key
+          KEY_PASSWORD: lac_release_2026
+        run: |
+          chmod +x ./gradlew
+          ./gradlew assembleRelease --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk ../LosAngelesCrimes-v1.0.0.apk
+          ls -lh ../LosAngelesCrimes-v1.0.0.apk
+
+      - name: Upload APK Build Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: LosAngelesCrimes-APK
+          path: LosAngelesCrimes-v1.0.0.apk
+          if-no-files-found: error
+
+      - name: Publish Signed APK to GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.0
+          name: "Los Angeles Crimes v1.0.0 — 3D Open-World Android APK"
+          target_commitish: ${{ github.sha }}
+          body: |
+            ## Los Angeles Crimes v1.0.0 (Android APK)
+            Download and install **`LosAngelesCrimes-v1.0.0.apk`** directly on any Android 8.0+ device!
+
+            ### Features Included
+            - **Massive 3D Free-Roam Los Angeles**: Downtown Financial Core & 118m US Bank Tower Helipad, Santa Monica Beach & Pier, Harbor Container Rooftop Parkour, and the Grand Red-and-White Desert Stunt Circuit.
+            - **Stunning Realistic PBR Graphics**: Dynamic Sunny Day, Golden Sunset, and Starry LA Night lighting with HDR Bloom, reflective clearcoat cars, illuminated skyscraper windows, and volumetric headlights.
+            - **Realistic Sculpted Fleet**: Agera RS Hypercar, Supra MK4 GT, 1000RR Leaning Superbike, LAPD Interceptor SUV, Dominator V8, and G-Wagon 4x4.
+            - **Full Arsenal & AWM Sniper Scope**: Unarmed Melee, Combat 9mm, M4A1 Carbine, AWM Sniper Rifle with authentic circular mil-dot optical scope, Pump 12G Shotgun, and RPG-7.
+            - **LAPD Pursuits & Roadblocks**: 5-Star LAPD Interceptor & SWAT pursuits with flashing red/blue strobes and crime-scene tape roadblocks.
+            - **In-Game LAC Smartphone & Live 3D Sandbox Map Builder**: Spawn vehicles, enter cheat codes, fast-travel, or fly around placing custom stunt ramps & elevated road decks!
+          files: LosAngelesCrimes-v1.0.0.apk
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

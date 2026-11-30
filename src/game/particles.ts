@@ -23,8 +23,8 @@ interface TracerSlot {
   life: number;
 }
 
-const MAX_PARTICLES = 360;
-const MAX_TRACERS = 36;
+const MAX_PARTICLES = 480;
+const MAX_TRACERS = 44;
 
 export class ParticlePool {
   private instanced: THREE.InstancedMesh;
@@ -36,11 +36,11 @@ export class ParticlePool {
   private zeroMatrix = new THREE.Matrix4().makeScale(0, 0, 0);
 
   constructor(scene: THREE.Scene) {
-    const geo = new THREE.IcosahedronGeometry(0.5, 0);
+    const geo = new THREE.SphereGeometry(0.45, 7, 6);
     const mat = new THREE.MeshBasicMaterial({
       color: 0xffffff,
       transparent: true,
-      opacity: 0.92,
+      opacity: 0.88,
     });
     this.instanced = new THREE.InstancedMesh(geo, mat, MAX_PARTICLES);
     this.instanced.frustumCulled = false;
@@ -69,14 +69,17 @@ export class ParticlePool {
     if (this.instanced.instanceColor) this.instanced.instanceColor.needsUpdate = true;
     scene.add(this.instanced);
 
-    // Pooled bullet tracer streaks
-    const tracerGeo = new THREE.BoxGeometry(0.08, 0.08, 1);
+    const tracerGeo = new THREE.BoxGeometry(0.045, 0.045, 1);
     for (let i = 0; i < MAX_TRACERS; i++) {
-      const tMat = new THREE.MeshBasicMaterial({ color: 0x00f5d4 });
+      const tMat = new THREE.MeshBasicMaterial({
+        color: 0xfef08a,
+        transparent: true,
+        opacity: 0.85,
+      });
       const mesh = new THREE.Mesh(tracerGeo, tMat);
       mesh.visible = false;
       scene.add(mesh);
-      this.tracers.push({ active: false, mesh, age: 0, life: 0.12 });
+      this.tracers.push({ active: false, mesh, age: 0, life: 0.07 });
     }
   }
 
@@ -89,7 +92,7 @@ export class ParticlePool {
     vz: number,
     colorHex: number,
     life = 0.45,
-    sizeStart = 0.35,
+    sizeStart = 0.32,
     sizeEnd = 0.02,
     gravity = 9.8
   ): void {
@@ -114,80 +117,99 @@ export class ParticlePool {
   }
 
   public spawnExplosion(x: number, y: number, z: number, scale = 1): void {
-    const colors = [0xff2a85, 0xf97316, 0xfde047, 0x00f5d4];
-    const count = Math.floor(26 * scale);
+    const fireColors = [0xffedd5, 0xfbbf24, 0xf97316, 0xdc2626];
+    const count = Math.floor(32 * scale);
     for (let i = 0; i < count; i++) {
       const ang = Math.random() * Math.PI * 2;
-      const spd = (4 + Math.random() * 14) * scale;
-      const vy = (4 + Math.random() * 12) * scale;
-      const col = colors[i % colors.length];
+      const spd = (3.5 + Math.random() * 14) * scale;
+      const vy = (4 + Math.random() * 13) * scale;
+      const col = fireColors[i % fireColors.length];
       this.spawn(
-        x + (Math.random() - 0.5) * 0.8,
-        y + 0.5,
-        z + (Math.random() - 0.5) * 0.8,
+        x + (Math.random() - 0.5) * 0.9,
+        y + 0.4,
+        z + (Math.random() - 0.5) * 0.9,
         Math.cos(ang) * spd,
         vy,
         Math.sin(ang) * spd,
         col,
-        0.4 + Math.random() * 0.45,
-        0.85 * scale,
-        0.05,
-        14
+        0.38 + Math.random() * 0.45,
+        0.95 * scale,
+        0.08,
+        13
       );
     }
-    // Dark smoke puffs
-    for (let i = 0; i < 10; i++) {
+    // Realistic billowing dark smoke plume
+    for (let i = 0; i < 16; i++) {
       const ang = Math.random() * Math.PI * 2;
-      const spd = 2 + Math.random() * 4;
+      const spd = 1.8 + Math.random() * 4.5;
       this.spawn(
         x,
-        y + 0.8,
+        y + 0.9,
         z,
         Math.cos(ang) * spd,
-        3 + Math.random() * 4,
+        3.2 + Math.random() * 5,
         Math.sin(ang) * spd,
-        0x334155,
-        0.75 + Math.random() * 0.4,
-        0.95 * scale,
-        1.4 * scale,
-        -1.5
+        0x27272a,
+        0.95 + Math.random() * 0.55,
+        1.05 * scale,
+        1.85 * scale,
+        -1.6
       );
     }
   }
 
-  public spawnSparks(x: number, y: number, z: number, colorHex = 0xfde047, count = 8): void {
+  public spawnMuzzleFlash(x: number, y: number, z: number): void {
+    this.spawn(x, y, z, 0, 0.4, 0, 0xfef08a, 0.06, 0.34, 0.04, 0);
+    for (let i = 0; i < 3; i++) {
+      this.spawn(
+        x,
+        y,
+        z,
+        (Math.random() - 0.5) * 3,
+        1 + Math.random() * 2,
+        (Math.random() - 0.5) * 3,
+        0xf97316,
+        0.1,
+        0.14,
+        0.01,
+        8
+      );
+    }
+  }
+
+  public spawnSparks(x: number, y: number, z: number, colorHex = 0xfbbf24, count = 8): void {
     for (let i = 0; i < count; i++) {
       const ang = Math.random() * Math.PI * 2;
-      const spd = 3 + Math.random() * 8;
+      const spd = 2.5 + Math.random() * 7.5;
       this.spawn(
         x,
         y,
         z,
         Math.cos(ang) * spd,
-        2 + Math.random() * 5,
+        1.8 + Math.random() * 4.5,
         Math.sin(ang) * spd,
         colorHex,
-        0.25 + Math.random() * 0.2,
-        0.24,
+        0.22 + Math.random() * 0.2,
+        0.18,
         0.02,
         16
       );
     }
   }
 
-  public spawnSmoke(x: number, y: number, z: number, colorHex = 0xcbd5e1): void {
+  public spawnSmoke(x: number, y: number, z: number, colorHex = 0xd4d4d8): void {
     this.spawn(
-      x + (Math.random() - 0.5) * 0.3,
+      x + (Math.random() - 0.5) * 0.28,
       y,
-      z + (Math.random() - 0.5) * 0.3,
-      (Math.random() - 0.5) * 1.4,
-      1.2 + Math.random() * 1.4,
-      (Math.random() - 0.5) * 1.4,
+      z + (Math.random() - 0.5) * 0.28,
+      (Math.random() - 0.5) * 1.2,
+      0.9 + Math.random() * 1.2,
+      (Math.random() - 0.5) * 1.2,
       colorHex,
-      0.42,
-      0.34,
-      0.72,
-      -1.2
+      0.48,
+      0.32,
+      0.78,
+      -1.1
     );
   }
 
@@ -198,7 +220,7 @@ export class ParticlePool {
     toX: number,
     toY: number,
     toZ: number,
-    colorHex: number
+    colorHex = 0xfef08a
   ): void {
     const t = this.tracers[this.tracerCursor];
     this.tracerCursor = (this.tracerCursor + 1) % MAX_TRACERS;
@@ -209,7 +231,7 @@ export class ParticlePool {
 
     t.active = true;
     t.age = 0;
-    t.life = 0.09;
+    t.life = 0.065;
     t.mesh.visible = true;
     (t.mesh.material as THREE.MeshBasicMaterial).color.setHex(colorHex);
     t.mesh.position.set((fromX + toX) * 0.5, (fromY + toY) * 0.5, (fromZ + toZ) * 0.5);
@@ -233,14 +255,13 @@ export class ParticlePool {
       s.x += s.vx * dt;
       s.y += s.vy * dt;
       s.z += s.vz * dt;
-      if (s.y < 0.1) {
-        s.y = 0.1;
-        s.vy *= -0.35;
+      if (s.y < 0.08) {
+        s.y = 0.08;
+        s.vy *= -0.3;
       }
       const p = s.age / s.life;
       const sz = THREE.MathUtils.lerp(s.sizeStart, s.sizeEnd, p);
       this.dummy.position.set(s.x, s.y, s.z);
-      this.dummy.rotation.set(s.age * 4, s.age * 3, 0);
       this.dummy.scale.setScalar(sz);
       this.dummy.updateMatrix();
       this.instanced.setMatrixAt(i, this.dummy.matrix);
